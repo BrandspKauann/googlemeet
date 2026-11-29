@@ -114,18 +114,18 @@ function uiSetup(storage = new Map()) {
   return { window, get, state, pipelines, storage };
 }
 
-test('Porcelana stays automatic while every preset preserves the natural face and more texture', async () => {
+test('Porcelana automatically includes skin smoothing, slimmer contour and larger eyes', async () => {
   const s = uiSetup(); s.window.beautyCamera.configure(s.state()); await s.window.beautyCamera.attach({}, async () => {});
   assert.equal(s.get('beautyEnabled').checked, true);
-  assert.equal(s.pipelines[0].values.smooth, 36); assert.equal(s.pipelines[0].values.bright, 10);
+  assert.equal(s.pipelines[0].values.smooth, 45); assert.equal(s.pipelines[0].values.bright, 10);
   assert.ok(s.pipelines[0].values.texture >= 70);
   for (const preset of s.get('beautyDialog').querySelectorAll()) {
     preset.onclick();
-    for (const key of ['slim', 'eyes', 'nose', 'chin', 'lips']) assert.equal(s.pipelines[0].values[key], 0);
+    assert.equal(s.pipelines[0].values.slim,preset.dataset.beautyPreset==='porcelain'?12:0);assert.equal(s.pipelines[0].values.eyes,preset.dataset.beautyPreset==='porcelain'?10:0);
   }
 });
 
-test('per-room preferences preserve skin adjustments but never restore old reshape automatically', async () => {
+test('new camera sessions always start with Porcelana while current-session edits remain adjustable', async () => {
   const s = uiSetup(); s.window.beautyCamera.configure(s.state()); const source = {};
   await s.window.beautyCamera.attach(source, async () => {});
   s.get('beauty-smooth').value = '25'; s.get('beauty-smooth').oninput();
@@ -135,7 +135,9 @@ test('per-room preferences preserve skin adjustments but never restore old resha
   assert.notEqual(s.pipelines[0].stopped, true);
   const reloaded = uiSetup(s.storage); reloaded.window.beautyCamera.configure(reloaded.state());
   await reloaded.window.beautyCamera.attach({}, async () => {});
-  assert.equal(reloaded.pipelines[0].values.smooth, 25); assert.equal(reloaded.pipelines[0].values.slim, 0);
+  assert.equal(reloaded.pipelines[0].values.smooth, 45); assert.equal(reloaded.pipelines[0].values.slim, 12);
   const next = {}; await s.window.beautyCamera.attach(next, async () => {});
   assert.equal(s.pipelines[0].stopped, true); assert.equal(s.pipelines[1].input, next);
 });
+
+test("student camera starts with Porcelana too",async()=>{const s=uiSetup();const state=s.state();state.you.role="student";s.window.beautyCamera.configure(state);await s.window.beautyCamera.attach({},async()=>{});assert.equal(s.get("beautyEnabled").checked,true);assert.equal(s.pipelines[0].values.slim,12);assert.equal(s.pipelines[0].values.eyes,10);});
