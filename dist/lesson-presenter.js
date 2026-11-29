@@ -5,6 +5,7 @@
   bar.innerHTML = '<button type="button" id="lessonImport">Abrir apresentação</button><input id="lessonFile" type="file" accept=".pptx,.pdf,.png,.jpg,.jpeg,.webp" multiple hidden><div id="lessonSlides" hidden><button type="button" id="lessonPrevious" aria-label="Slide anterior">←</button><output id="lessonPage">1 / 1</output><button type="button" id="lessonNext" aria-label="Próximo slide">→</button></div><label class="presenter-toggle" id="lessonCameraLabel"><input id="lessonCamera" type="checkbox" checked>Câmera na apresentação</label><label class="presenter-toggle" id="lessonStudentNotesLabel"><input id="lessonStudentNotes" type="checkbox" checked>Permitir anotações do aluno</label><span id="lessonStatus" role="status"></span>';
   const openButton = document.createElement('button'); openButton.id = 'openLessonDeck'; openButton.type = 'button'; openButton.textContent = 'Apresentação'; openButton.hidden = true;
   document.querySelector('.room-actions').prepend(openButton); stage.querySelector('.screenhead').after(bar);
+  stage.querySelector('.screen-actions')?.prepend(el('lessonCameraLabel'));
   const content = document.createElement('div'); content.id = 'lessonContent'; viewport.append(content);
   const camera = document.createElement('div'); camera.id = 'presenterOverlay'; camera.hidden = true;
   const foreground = document.createElement('canvas'); foreground.id = 'presenterCanvas'; foreground.setAttribute('aria-label', 'Câmera de quem apresenta');
@@ -43,7 +44,7 @@
   }
   function permissionUI() {
     const teacher = isTeacher(), presenting = active();
-    el('lessonImport').hidden = !teacher; el('lessonCameraLabel').hidden = !teacher;
+    el('lessonImport').hidden = !teacher; el('lessonCameraLabel').hidden = !teacher || !current?.teacherPresenting;
     el('lessonStudentNotesLabel').hidden = !teacher; el('lessonStudentNotes').checked = allowStudents;
     el('lessonSlides').hidden = !teacher || !deckActive; bar.hidden = stage.hidden || !presenting;
     notes.refreshPermission(); notes.toolbar.hidden = !canAnnotate(); notes.surface.style.display = current?.teacherPresenting ? '' : 'none';
@@ -106,7 +107,7 @@
   el('lessonFile').onchange = () => loadFiles([...el('lessonFile').files]);
   const turn = async method => { if (loading || !deckActive || !isTeacher()) return; loading = true; try { await controller[method](); } catch (error) { status(error.message); } finally { loading = false; } };
   el('lessonPrevious').onclick = () => turn('previous'); el('lessonNext').onclick = () => turn('next');
-  el('lessonCamera').onchange = () => { if (!isTeacher()) return; enabled = el('lessonCamera').checked; announce(); syncCamera(); };
+  el('lessonCamera').onchange = () => { if (!isTeacher()) return; enabled = el('lessonCamera').checked; announce(); syncCamera(); hooks?.refresh?.(); };
   el('lessonStudentNotes').onchange = () => {
     if (!isTeacher() || !active()) return;
     notes.snapshot(); allowStudents = el('lessonStudentNotes').checked; advanceEpoch(); snapshot(); permissionUI();

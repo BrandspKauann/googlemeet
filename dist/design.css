@@ -40,3 +40,5 @@ body.in-meeting{background:#f3f6fb}.in-meeting .app-header{height:58px;padding:0
 
 /* Shared content stays clear of presentation toolbars. */
 #lessonTools,#screenStage>.lesson-annotations-toolbar{display:none!important}
+
+.screen-actions #lessonCameraLabel{display:flex;align-items:center;gap:5px;margin:0;font-size:10px;white-space:nowrap}.screen-actions #lessonCamera{width:14px;height:14px;min-height:0;padding:0;margin:0}
