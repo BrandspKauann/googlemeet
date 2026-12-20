@@ -42,3 +42,6 @@ body.in-meeting{background:#f3f6fb}.in-meeting .app-header{height:58px;padding:0
 #lessonTools,#screenStage>.lesson-annotations-toolbar{display:none!important}
 
 .screen-actions #lessonCameraLabel{display:flex;align-items:center;gap:5px;margin:0;font-size:10px;white-space:nowrap}.screen-actions #lessonCamera{width:14px;height:14px;min-height:0;padding:0;margin:0}
+
+/* Camera choice remains next to the camera control for both roles. */
+#cameraPicker{display:flex;flex-direction:column;gap:2px;max-width:190px;margin:0;padding:5px 10px;background:#fff;border:1px solid #dce3ef;border-radius:12px;font-size:10px;color:#52627d}#cameraPicker[hidden]{display:none}#quickCameraDevice{width:100%;max-width:170px;border:0;background:transparent;color:#213451;font:500 12px system-ui;padding:3px 0;min-height:24px}@media(max-width:600px){#cameraPicker{max-width:130px;padding:3px 7px}#quickCameraDevice{max-width:110px;font-size:10px}.controls{flex-wrap:wrap}}
