@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const context={window:{}};vm.runInNewContext(fs.readFileSync('dist/camera-health.js','utf8'),context);
+const judge=context.window.cameraHealth.judge;
+const state=()=>({bad:0,stalledAt:0,outputTime:0});
+const sample=(outputLight,outputTime=1,rawLight=120)=>({rawReady:true,rawLight,outputReady:true,outputLight,outputTime});
+test('silently black processed video with a lit original recovers after three observations',()=>{const s=state();assert.equal(judge(s,sample(0,1),1000),null);assert.equal(judge(s,sample(0,2),2000),null);assert.match(judge(s,sample(0,3),3000),/preta/);});
+test('a real dark room never disables effects just because the camera is dark',()=>{const s=state();for(let i=1;i<20;i++)assert.equal(judge(s,sample(0,i,0),i*1000),null);});
+test('a healthy processed camera resets the black image streak',()=>{const s=state();for(let i=1;i<20;i++)assert.equal(judge(s,sample(i%2?0:90,i),i*1000),null);});
+test('a stalled or never ready processed source recovers without requiring an error event',()=>{const s=state();assert.equal(judge(s,sample(90,0),5000),null);assert.match(judge(s,sample(90,0),6000),/parou/);const r=state();assert.match(judge(r,{rawReady:true,rawLight:100,outputLight:null,outputReady:false,outputTime:0},6000),/parou/);});
+test('health watcher does not attach probes or stop tracks for an original camera',()=>{const s={};assert.doesNotThrow(()=>context.window.cameraHealth.watch(s,s,()=>{throw Error('unexpected')})());});
