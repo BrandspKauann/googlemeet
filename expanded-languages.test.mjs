@@ -15,7 +15,7 @@ test('all requested languages preserve original locale and reach Soniox with val
   if(sonioxLanguage(source)===sonioxLanguage(target))assert.equal(result.config.translation,undefined);
   else assert.equal(result.config.translation.target_language,sonioxLanguage(target));
  }
- assert.equal(context.window.languageRouting.recognition('yue').locale,'zh-HK');
+ assert.equal(context.window.languageRouting.supports('browser','yue'),false);await assert.rejects(relay.session({id:'t',role:'teacher',language:'yue'},{id:'r',student_language:'pt'}),/não está disponível/);
  assert.equal(context.window.languageRouting.supports('device','th'),false);
 });
 test('migration widens existing language checks without changing stored rooms or ciphertext',async()=>{

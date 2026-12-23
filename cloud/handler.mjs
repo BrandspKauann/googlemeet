@@ -35,7 +35,7 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
    if(route==='me'){const u=await authUser();send({name:u.name,email:u.email});return}
    if(route==='rooms'&&req.method==='POST'){
     const u=await authUser(),b=await body(req),roomId=id(),memberId=id(),token=id();
-    if(b.targetLanguage!==undefined&&!supportedLanguage(b.targetLanguage))fail(400,'Idioma de tradução inválido.');
+    if(b.language==='yue')fail(400,'Cantonês não está disponível. Escolha outro idioma.');if(b.targetLanguage!==undefined&&!supportedLanguage(b.targetLanguage))fail(400,'Idioma de tradução inválido.');
     await query("WITH r AS (INSERT INTO ag_rooms(id,owner_id,title,student_language) VALUES($1,$2,$3,$8) RETURNING id),p AS (INSERT INTO ag_participants(id,room_id,name,language,role,status,token_hash) SELECT $4,r.id,$5,$6,'teacher','accepted',$7 FROM r RETURNING room_id) INSERT INTO ag_events(room_id,type) SELECT room_id,'members' FROM p",[roomId,u.id,clean(b.title,100)||'Aula Global',memberId,clean(b.name,60)||u.name,language(b.language),hash(token),b.targetLanguage||null]);
     const state=await roomState(roomId,memberId);send({roomId,token,...state});return;
    }

@@ -11,7 +11,7 @@
     ko:Object.freeze({name:'Coreano',engine:'browser',locale:'ko-KR'}),
     yue:Object.freeze({name:'Cantonês',engine:'browser',locale:'zh-HK'})
   });
-  const capabilities={browser:Object.keys(definitions),device:['zh','pt','en','es'],paraformer:[],local:['zh','pt','en','es']};
+  const capabilities={browser:Object.keys(definitions).filter(language=>language!=='yue'),device:['zh','pt','en','es'],paraformer:[],local:['zh','pt','en','es']};
   const storageKey='aulaRecognitionSimpleV2';
   let choices={};try{const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');if(saved&&typeof saved==='object')for(const [language,engine]of Object.entries(saved))if(definitions[language]&&capabilities[engine]?.includes(language))choices[language]=engine;}catch{}
   // Remove only the retired model cache, leaving transcripts and other models intact.
@@ -20,5 +20,5 @@
   function setRecognition(language,engine){if(!definitions[language]||!capabilities[engine]?.includes(language))throw Error('Esse motor não reconhece o idioma desta aula.');choices[language]=engine;try{localStorage.setItem(storageKey,JSON.stringify(choices));}catch{}return recognition(language);}
   // Translation is independently routed by language pair; ASR never translates.
   function translation(source,target){if(!definitions[source]||!definitions[target])throw Error('Par de tradução não suportado.');return {source,target,provider:source===target?'identity':'browser',pivot:'en'};}
-  window.languageRouting={labels:Object.freeze({"pt":"Português","en":"English","es":"Español","zh":"中文 — Mandarim","th":"ไทย — Tailandês","ru":"Русский — Russo","ja":"日本語 — Japonês","fr":"Français — Francês","ko":"한국어 — Coreano","yue":"粵語 — Cantonês (API: chinês)"}),providerLanguage:code=>code==='yue'?'zh':code,recognition,setRecognition,translation,supports:(engine,language)=>!!capabilities[engine]?.includes(language)};
+  window.languageRouting={labels:Object.freeze({"pt":"Português","en":"English","es":"Español","zh":"中文 — Mandarim","th":"ไทย — Tailandês","ru":"Русский — Russo","ja":"日本語 — Japonês","fr":"Français — Francês","ko":"한국어 — Coreano","yue":"Cantonês — indisponível"}),providerLanguage:code=>code==='yue'?'zh':code,recognition,setRecognition,translation,supports:(engine,language)=>!!capabilities[engine]?.includes(language)};
 })();

@@ -49,7 +49,7 @@ export function createApp(dataDir=path.join(root,'data'),asrConfig={url:'http://
    }
    if(p==='/api/rooms'&&req.method==='POST'){
     const u=user(req),b=await body(req);const m={id:id(),token:id(),name:text(b.name,60)||u.name,language:lang(b.language),role:'teacher',status:'accepted',online:true,lastSeen:Date.now()};
-    if(b.targetLanguage!==undefined&&!supportedLanguage(b.targetLanguage))fail(400,'Idioma de tradução inválido.');const r={studentLanguage:b.targetLanguage||null,id:id(),owner:u.id,title:text(b.title,100)||'Aula Global',startedAt:new Date().toISOString(),ended:false,members:[m],transcripts:[]};db.rooms.push(r);save();json({roomId:r.id,token:m.token,...state(r,m)});return;
+    if(b.language==='yue')fail(400,'Cantonês não está disponível. Escolha outro idioma.');if(b.targetLanguage!==undefined&&!supportedLanguage(b.targetLanguage))fail(400,'Idioma de tradução inválido.');const r={studentLanguage:b.targetLanguage||null,id:id(),owner:u.id,title:text(b.title,100)||'Aula Global',startedAt:new Date().toISOString(),ended:false,members:[m],transcripts:[]};db.rooms.push(r);save();json({roomId:r.id,token:m.token,...state(r,m)});return;
    }
    const match=p.match(/^\/api\/rooms\/([a-f0-9]{48})(?:\/([a-z]+))?$/);
    if(match){const r=db.rooms.find(r=>r.id===match[1]);if(!r)fail(404,'Sala não encontrada.');const action=match[2]||'state';
