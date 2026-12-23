@@ -21,13 +21,13 @@ class Element {
   focus() { this.focused = true; }
 }
 const plain = value => JSON.parse(JSON.stringify(value));
-function harness({edit = true, send} = {}) {
+function harness({edit = true, canEditObject, send} = {}) {
   const document = new Element('document'), window = new Element('window'), container = new Element('div');
   document.createElement = tag => new Element(tag); document.createElementNS = (_, tag) => new Element(tag);
   const sent = [], statuses = []; let resize, disconnected = false;
   class ResizeObserver { constructor(callback) { resize = callback; } observe() {} disconnect() { disconnected = true; } }
   vm.runInNewContext(fs.readFileSync('dist/lesson-annotations.js', 'utf8'), {document, window, ResizeObserver, setTimeout, clearTimeout, console});
-  const api = window.lessonAnnotations.attach({container, canEdit: () => edit, send: packet => { sent.push(plain(packet)); return send?.(packet); }, onStatus: text => statuses.push(text)});
+  const api = window.lessonAnnotations.attach({container, canEdit: () => edit, canEditObject, send: packet => { sent.push(plain(packet)); return send?.(packet); }, onStatus: text => statuses.push(text)});
   const toolbar = api.toolbar, surface = api.surface;
   const button = name => toolbar.children.find(child => child.getAttribute('aria-label') === name);
   return {api, container, document, toolbar, surface, button, sent, statuses, resize: () => resize(), permission: value => edit = value, disconnected: () => disconnected};
@@ -82,6 +82,72 @@ test('erase, undo and clear synchronize object state', () => {
   h.button('Desfazer última anotação').fire('click'); assert.equal(h.api.snapshot().length, 2);
   h.button('Limpar anotações desta página').fire('click'); assert.equal(h.api.snapshot().length, 1);
   h.button('Desfazer última anotação').fire('click'); assert.equal(h.api.snapshot().length, 2); h.api.destroy();
+});
+
+test('a fast eraser drag from empty space removes crossed strokes and synchronizes one undo and redo', () => {
+  const peer = harness({edit: false});
+  const h = harness({send: packet => peer.api.receive(packet)});
+  const lines = [.2, .35, .75].map((x, i) => ({...stroke('line' + i, [[x, .2], [x, .8]]), width: 1}));
+  const untouched = stroke('outside', [[.1, .9], [.9, .9]]);
+  for (const object of [...lines, untouched]) {
+    h.api.receive(envelope('upsert', {object})); peer.api.receive(envelope('upsert', {object}));
+  }
+  h.button('Apagar').fire('click');
+  // Only the SVG surface receives the captured events. No sample lands on a line.
+  h.surface.fire('pointerdown', {clientX: 50, clientY: 300});
+  h.surface.fire('pointermove', {clientX: 500, clientY: 300, buttons: 1});
+  assert.equal(peer.api.getObject('line0'), null);
+  assert.equal(peer.api.getObject('line1'), null);
+  assert.ok(peer.api.getObject('line2'));
+  h.surface.fire('pointermove', {clientX: 950, clientY: 300, buttons: 1});
+  h.surface.fire('pointerup', {clientX: 950, clientY: 300});
+  assert.equal(h.surface.capture, null);
+  assert.deepEqual(h.sent.map(packet => packet.id).sort(), lines.map(line => line.id));
+  const erased = [envelope('clear'), envelope('upsert', {object: untouched})];
+  assert.deepEqual(plain(h.api.snapshot()), erased);
+  assert.deepEqual(plain(peer.api.snapshot()), erased);
+  h.button('Desfazer última anotação').fire('click');
+  for (const line of lines) assert.deepEqual(plain(h.api.getObject(line.id)), line);
+  assert.deepEqual(plain(peer.api.snapshot()), plain(h.api.snapshot()));
+  h.button('Refazer última anotação').fire('click');
+  assert.deepEqual(plain(h.api.snapshot()), erased);
+  assert.deepEqual(plain(peer.api.snapshot()), erased);
+  h.api.destroy(); peer.api.destroy();
+});
+
+test('a student dragging the eraser across mixed ownership only removes their own stroke', () => {
+  const h = harness({canEditObject: entry => entry.owner === 'student'});
+  const teacher = {...stroke('teacher:1', [[.3, .5]]), owner: 'teacher'};
+  const student = {...stroke('student:1', [[.6, .5]]), owner: 'student'};
+  for (const object of [teacher, student]) h.api.receive(envelope('upsert', {object}));
+  h.button('Apagar').fire('click');
+  h.surface.fire('pointerdown', {clientX: 100, clientY: 300});
+  h.surface.fire('pointermove', {clientX: 900, clientY: 300, buttons: 1});
+  h.surface.fire('pointerup', {clientX: 900, clientY: 300});
+  assert.deepEqual(h.sent, [envelope('remove', {id: student.id})]);
+  assert.deepEqual(plain(h.api.getObject(teacher.id)), teacher);
+  assert.equal(h.api.getObject(student.id), null);
+  h.button('Desfazer última anotação').fire('click');
+  assert.deepEqual(plain(h.api.getObject(student.id)), student);
+  assert.deepEqual(plain(h.api.getObject(teacher.id)), teacher);
+  h.api.destroy();
+});
+
+test('eraser tolerance follows screen pixels on a zoomed surface and cancel stops the drag', () => {
+  const h = harness();
+  h.surface.rect = {left: -800, top: -500, width: 3000, height: 1800};
+  const near = stroke('near', [[.5, .2], [.5, .8]]);
+  const far = stroke('far', [[.51, .2], [.51, .8]]);
+  for (const object of [near, far]) h.api.receive(envelope('upsert', {object}));
+  h.button('Apagar').fire('click');
+  // At 3x zoom these strokes are at x=700 and x=730 in client coordinates.
+  h.surface.fire('pointerdown', {clientX: 708, clientY: 400});
+  assert.deepEqual(h.sent, [envelope('remove', {id: near.id})]);
+  h.surface.fire('pointercancel', {clientX: 708, clientY: 400});
+  assert.equal(h.surface.capture, null);
+  h.surface.fire('pointermove', {clientX: 730, clientY: 400, buttons: 1});
+  assert.deepEqual(plain(h.api.getObject(far.id)), far);
+  h.api.destroy();
 });
 
 test('late join snapshots are bounded, validated atomically and isolated per page', () => {

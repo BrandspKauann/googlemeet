@@ -39,10 +39,53 @@
     }
     return null;
   }
+  // Measure in visible CSS pixels. A fast drag can cross a line between pointer events.
+  const ERASER_RADIUS = 10;
+  const eraserCursor = 'url("data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10" stroke="white" stroke-width="3" fill="white" fill-opacity=".3"/><circle cx="12" cy="12" r="10" fill="none" stroke="#312a57" stroke-width="1.5"/></svg>'
+  ) + '") 12 12, crosshair';
+  function pointDistance(p, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const u = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1);
+    const t = Math.max(0, Math.min(1, u));
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  }
+  function side(a, b, p) {
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  }
+  function segmentDistance(a, b, c, d) {
+    if (side(a,b,c) * side(a,b,d) < 0 && side(c,d,a) * side(c,d,b) < 0) return 0;
+    return Math.min(pointDistance(a,c,d), pointDistance(b,c,d), pointDistance(c,a,b), pointDistance(d,a,b));
+  }
+  function strokeDistance(entry, rect, scale, a, b) {
+    const half = entry.width * (entry.kind === 'marker' ? 2 : .5) * scale;
+    const pad = half + ERASER_RADIUS;
+    const left = Math.min(a[0],b[0]) - pad, right = Math.max(a[0],b[0]) + pad;
+    const top = Math.min(a[1],b[1]) - pad, bottom = Math.max(a[1],b[1]) + pad;
+    let previous, distance = Infinity;
+    for (const [x,y] of entry.points) {
+      const p = [rect.left + x * rect.width, rect.top + y * rect.height];
+      const q = previous || p;
+      previous = p;
+      if (Math.max(p[0],q[0]) < left || Math.min(p[0],q[0]) > right ||
+          Math.max(p[1],q[1]) < top || Math.min(p[1],q[1]) > bottom) continue;
+      distance = Math.min(distance, segmentDistance(a,b,p,q) - half);
+      if (distance <= 0) return 0;
+    }
+    return distance;
+  }
+  function textDistance(rect, a, b) {
+    if (!rect?.width || !rect.height) return Infinity;
+    const {left, top, width, height} = rect;
+    const tl = [left, top], tr = [left + width, top], bl = [left, top + height], br = [tr[0],bl[1]];
+    if (a[0] >= left && a[0] <= br[0] && a[1] >= top && a[1] <= br[1]) return 0;
+    return Math.min(segmentDistance(a,b,tl,tr), segmentDistance(a,b,tr,br),
+      segmentDistance(a,b,br,bl), segmentDistance(a,b,bl,tl));
+  }
   function attach({container, canEdit = () => false, identity = () => 'local', canEditObject = () => true, canClearAll = () => true, send = () => {}, onStatus = () => {}} = {}) {
     if (!container || typeof container.append !== 'function') throw new TypeError('Informe a área da apresentação.');
     let dead = false, pageId = 'screen', tool = '', color = '#ed533c', width = 4, chosenEmoji = EMOJI[0];
-    let shape = null;
+    let shape = null, erasing = null;
     let drawing = null, flushTimer = null, editPosition = null, sequence = 0;
     let dimensions = {width: 1, height: 1};
     const pages = new Map(), removers = [], rendered = new Map(), prefix = `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 9)}`;
@@ -110,8 +153,9 @@
     }
     function closeText() { editor.hidden = true; textarea.value = ''; editPosition = null; }
     function selectTool(next) {
-      finish(); cancelShape(); closeText(); tool = allowed() && controls.has(next) ? next : '';
+      finish(); finishErase(); cancelShape(); closeText(); tool = allowed() && controls.has(next) ? next : '';
       surface.setAttribute('data-editing', String(!!tool));
+      surface.style.cursor = tool === 'eraser' ? eraserCursor : '';
       controls.forEach((button, key) => button.setAttribute('aria-pressed', String(tool === key)));
       palette.hidden = tool !== 'emoji';
     }
@@ -155,7 +199,7 @@
     container.append(style, surface, toolbar, editor);
     function syncPermission() {
       toolbar.hidden = !allowed();
-      if (!allowed()) { finish(false); cancelShape(); closeText(); tool = ''; surface.setAttribute('data-editing', 'false'); controls.forEach((button, key) => button.setAttribute('aria-pressed', String(!key))); palette.hidden = true; }
+      if (!allowed()) { finish(false); finishErase(); cancelShape(); closeText(); tool = ''; surface.style.cursor = ''; surface.setAttribute('data-editing', 'false'); controls.forEach((button, key) => button.setAttribute('aria-pressed', String(!key))); palette.hidden = true; }
     }
     function draw(entry) {
       const {width: w, height: h} = dimensions;
@@ -237,11 +281,44 @@
       if (local(wrap('upsert', {object: entry}))) remember([wrap('remove', {id: entry.id})]);
       render();
     }
-    function erase(event) {
-      const node = event.target?.closest?.('[data-annotation-id]');
-      const key = node?.getAttribute('data-annotation-id');
-      const old = state().objects.get(key);
-      if (editable(old) && local(wrap('remove', {id: key}))) { remember([wrap('upsert', {object: clone(old)})]); render(); }
+    function removeMark(entry) {
+      if (entry && local(wrap('remove', {id: entry.id}))) {
+        erasing.inverse.push(wrap('upsert', {object: clone(entry)}));
+      }
+    }
+    function erase(event, start = false) {
+      const a = erasing.last, b = [event.clientX, event.clientY];
+      erasing.last = b;
+      if (start) {
+        // A direct tap must not pass through a protected mark to another one.
+        const hit = event.target?.closest?.('[data-annotation-id]');
+        if (hit) { removeMark(state().objects.get(hit.getAttribute('data-annotation-id'))); return; }
+      } else if (a[0] === b[0] && a[1] === b[1]) return;
+      const rect = surface.getBoundingClientRect();
+      const scale = Math.min(rect.width / dimensions.width, rect.height / dimensions.height);
+      const hits = [];
+      let nearest = ERASER_RADIUS, picked;
+      for (const entry of state().objects.values()) {
+        if (!editable(entry)) continue;
+        const distance = entry.points ? strokeDistance(entry, rect, scale, a, b)
+          : textDistance(rendered.get(entry.id)?.getBoundingClientRect(), a, b);
+        if (distance > ERASER_RADIUS) continue;
+        if (!start) hits.push(entry);
+        else if (distance <= nearest) { nearest = distance; picked = entry; }
+      }
+      if (start) removeMark(picked);
+      else hits.forEach(removeMark);
+    }
+    function finishErase() {
+      if (!erasing) return;
+      const {inverse, pointerId} = erasing;
+      erasing = null;
+      if (inverse.length) {
+        remember(inverse);
+        undo.disabled = false;
+        redo.disabled = true;
+      }
+      if (surface.hasPointerCapture?.(pointerId)) surface.releasePointerCapture(pointerId);
     }
     // Use the existing normalized pen packet so all peers can display the shape.
     function shapePoints(start, end) {
@@ -270,9 +347,14 @@
     listen(surface, 'pointerdown', event => {
       if (!tool || !allowed() || event.button !== 0) return;
       event.preventDefault(); event.stopPropagation?.(); closeText();
-      if (shape || drawing) return;
+      if (shape || drawing || erasing) return;
       const [x, y] = coordinates(event);
-      if (tool === 'eraser') { erase(event); return; }
+      if (tool === 'eraser') {
+        erasing = {pointerId: event.pointerId, last: [event.clientX, event.clientY], inverse: []};
+        try { surface.setPointerCapture(event.pointerId); } catch {}
+        erase(event, true);
+        return;
+      }
       if (tool === 'emoji') { create({id: id(), kind: 'emoji', color, x, y, text: chosenEmoji}); return; }
       if (tool === 'text') {
         editPosition = {x, y}; editor.hidden = false;
@@ -291,6 +373,12 @@
       try { surface.setPointerCapture(event.pointerId); } catch {}
     });
     listen(surface, 'pointermove', event => {
+      if (erasing?.pointerId === event.pointerId) {
+        if (!allowed()) { finishErase(); return; }
+        event.preventDefault();
+        erase(event);
+        return;
+      }
       if (shape?.pointerId === event.pointerId) {
         if (!allowed()) { cancelShape(); return; }
         event.preventDefault();
@@ -308,6 +396,11 @@
       if (drawing.pending.length >= 12) flush(); else if (!flushTimer) flushTimer = setTimeout(flush, 60);
     });
     listen(surface, 'pointerup', event => {
+      if (erasing?.pointerId === event.pointerId) {
+        if (allowed()) erase(event);
+        finishErase();
+        return;
+      }
       if (drawing?.pointerId === event.pointerId) finish();
       if (shape?.pointerId !== event.pointerId) return;
       const {key,start} = shape, end = coordinates(event);
@@ -316,6 +409,7 @@
         create({id:key, kind:'pen', color, width, points:shapePoints(start,end)});
     });
     for (const type of ['pointercancel','lostpointercapture']) listen(surface, type, event => {
+      if (erasing?.pointerId === event.pointerId) finishErase();
       if (shape?.pointerId === event.pointerId) cancelShape();
       if (drawing?.pointerId === event.pointerId) finish();
     });
@@ -330,7 +424,7 @@
     });
     listen(cancelText, 'click', closeText);
     function replay(from, to) {
-      if (!allowed()) return; finish(); cancelShape(); closeText();
+      if (!allowed()) return; finish(); finishErase(); cancelShape(); closeText();
       const steps = state()[from].pop(); if (!steps) return;
       const reverse = [];
       steps.forEach(value => {
@@ -347,7 +441,7 @@
     listen(undo, 'click', () => replay('undo','redo'));
     listen(redo, 'click', () => replay('redo','undo'));
     listen(clear, 'click', () => {
-      if (!allowed()) return; finish(); cancelShape(); closeText();
+      if (!allowed()) return; finish(); finishErase(); cancelShape(); closeText();
       const selected = Array.from(state().objects.values()).filter(editable);
       const inverse = selected.map(entry => wrap('upsert', {object: clone(entry)}));
       if (inverse.length) {
@@ -381,14 +475,14 @@
           else return false;
         }
         if (entries.size > LIMIT.objects || pointsIn(entries) > LIMIT.totalPoints) return false;
-        finish(false); cancelShape(); closeText(); state().objects = entries; state().undo = []; state().redo = []; render(); return true;
+        finish(false); finishErase(); cancelShape(); closeText(); state().objects = entries; state().undo = []; state().redo = []; render(); return true;
       },
       setPage(value) {
         if (dead || !validPage(String(value ?? ''))) return false;
-        finish(); cancelShape(); closeText(); pageId = String(value); render(); return true;
+        finish(); finishErase(); cancelShape(); closeText(); pageId = String(value); render(); return true;
       },
       destroy() {
-        if (dead) return; finish(); cancelShape(); dead = true; clearTimeout(flushTimer); observer?.disconnect();
+        if (dead) return; finish(); finishErase(); cancelShape(); dead = true; clearTimeout(flushTimer); observer?.disconnect();
         removers.splice(0).forEach(remove => remove()); pages.clear(); rendered.clear();
         [style, surface, toolbar, editor].forEach(node => node.remove());
       }
