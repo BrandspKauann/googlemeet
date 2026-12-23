@@ -88,12 +88,72 @@ body.in-meeting #meeting:not([hidden]){
 #meeting #copyLink,#meeting #copyEmptyInvite{display:inline-flex;align-items:center;justify-content:center;gap:8px;
   background:var(--accent);border:none;color:white;border-radius:28px;min-height:43px;padding:0 18px;
   font:600 14px Onest,"Microsoft YaHei",sans-serif;white-space:nowrap}
-#meeting #waitingRequests{display:flex;position:absolute;top:calc(var(--y) + 65px);width:min(390px,94%);max-height:48vh;overflow:auto;right:var(--x);
-  z-index:22;gap:8px;flex-direction:column;background:none;margin:0;padding:0;box-shadow:0 10px 26px #1b193617;border-radius:19px}
-#meeting #waitingRequests:empty{display:none}
-#meeting .request{padding:14px;display:flex;align-items:center;gap:10px;background:white;color:var(--ink);min-height:60px;flex:none;border:1px solid var(--line);border-radius:19px;font-size:15px}
-#meeting .request span{flex:1;overflow-wrap:anywhere}#meeting .request button{border-radius:20px;font-size:14px;padding:9px 14px;border:none}
-#meeting .request button.primary{background:var(--accent);color:white}
+/* Requests are modal for the teacher and can be set aside without declining. */
+#meeting #waitingRequests:not([open]){display:none}
+#meeting #waitingRequests{
+  position:fixed;inset:0;margin:auto;box-sizing:border-box;
+  width:min(400px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 32px);
+  padding:0;overflow:auto;background:#fff;color:var(--ink);
+  border:1px solid #fff;border-radius:28px;box-shadow:0 24px 95px #20195742;
+}
+#meeting #waitingRequests::backdrop{background:#16133359;backdrop-filter:blur(4px)}
+#meeting .request-head{
+  position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;
+  padding:17px 18px 12px 25px;background:white;
+}
+#meeting #requestTitle{font:620 20px/1.25 Outfit,"Microsoft YaHei",sans-serif;margin:0;outline:0}
+#meeting #deferRequests{
+  display:grid;place-items:center;width:34px;height:34px;min-height:0;margin:0;
+  padding:0;border:0;border-radius:50%;background:var(--soft);color:var(--muted)
+}
+#meeting #deferRequests:hover{color:var(--ink);background:var(--light)}
+#meeting #deferRequests svg,#meeting #reviewRequests svg{width:18px;height:18px;flex:none}
+#meeting .admission{
+  padding:12px 24px 24px;display:grid;align-items:center;justify-items:center;gap:14px;
+  grid-template-columns:minmax(0,1fr);
+}
+#meeting .request-avatar{
+  width:76px;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;color:#5843da;
+  background:linear-gradient(135deg,#e8efff,#e1dbff);font:600 32px/1 Outfit,system-ui,sans-serif;
+}
+#meeting .request-info{width:100%;text-align:center;overflow-wrap:anywhere}
+#meeting .request-info strong{display:block;font-size:23px;line-height:1.24;letter-spacing:-.4px}
+#meeting .request-info span{display:block;margin-top:4px;font-size:15px;color:var(--muted)}
+#meeting .admission .request-error{margin:0;text-align:center;font-size:14px;color:#b71f3f}
+#meeting .request-actions{
+  display:grid;grid-template-columns:1fr 1.25fr;gap:10px;margin-top:9px;width:100%;
+}
+#meeting .request-actions button{
+  margin:0;min-height:46px;border-radius:24px;cursor:pointer;padding:8px;
+  background:var(--soft);color:var(--ink);font:600 15px/1.25 Onest,"Microsoft YaHei",sans-serif;border:none;
+}
+#meeting .request-actions .primary{color:white;background:var(--accent)}
+#meeting .request-actions .primary:hover{background:#4d38d8}
+#meeting .request-actions .decline:hover{background:#ffedf0;color:#b71f3f}
+#meeting .admission[aria-busy=true] button{cursor:wait}
+#meeting .admission:not(:only-child){
+  grid-template-columns:auto minmax(0,1fr);justify-items:start;gap:12px;padding:16px 22px;
+  border-top:1px solid var(--line);
+}
+#meeting .admission:not(:only-child) .request-avatar{width:46px;font-size:20px}
+#meeting .admission:not(:only-child) .request-info{text-align:start}
+#meeting .admission:not(:only-child) strong{font-size:17px}
+#meeting .admission:not(:only-child) .request-info span{font-size:13px;margin-top:2px}
+#meeting .admission:not(:only-child) :is(.request-error,.request-actions){grid-column:1/-1;margin-top:0}
+#meeting .roomhead .room-actions #reviewRequests{
+  display:flex;align-items:center;gap:6px;min-width:54px;padding:0 12px;color:white;background:var(--accent);
+}
+#meeting:fullscreen .roomhead:has(#reviewRequests:not([hidden])){display:flex}
+@media(max-width:480px){
+  #meeting .roomhead:has(#reviewRequests:not([hidden])) .meeting-time{display:none}
+  #meeting .roomhead .room-actions #reviewRequests{padding:0 8px}
+}
+@media(max-height:430px){
+  #meeting .request-head{padding:10px 14px 6px 20px}
+  #meeting .admission{padding:6px 18px 15px;gap:9px}
+  #meeting .request-avatar{width:44px;font-size:20px}
+  #meeting .request-actions{margin-top:3px}
+}
 /* Equal video cards. Contain becomes available on each expanded camera. */
 #meeting:not(.presenting) .room #tiles{
   grid-area:2 / 2 / 3 / 3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);

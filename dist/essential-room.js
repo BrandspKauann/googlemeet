@@ -15,6 +15,7 @@
     cc:'<rect x="2" y="4" width="20" height="16" rx="4"/><path d="M10 10.2a2.5 2.5 0 1 0 0 3.6m8-3.6a2.5 2.5 0 1 0 0 3.6"/>',
     fx:'<path d="M10 3c1 7 2 8 9 9-7 1-8 2-9 9-1-7-2-8-9-9 7-1 8-2 9-9zM19 2v5m-2.5-2.5h5"/>',
     gear:'<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/>',
+    bell:'<path d="M18 9a6 6 0 0 0-12 0c0 4-1 6-3 8h18c-2-2-3-4-3-8M10 21a3 3 0 0 0 4 0"/>',
     user:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m3-14v6m-3-3h6"/>',
     draw:'<path d="M3 21l5-1L21 7l-4-4L4 16l-1 5zm11-15 4 4"/>',
     full:'<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
@@ -54,6 +55,90 @@
   actions.insertBefore(invite,settings);
   decorate(invite.querySelector('summary'),'user','Convidar',true);
   decorate(get('copyLink'),'copy','Copiar convite',true);
+  // Keep the same buttons and decision for each member between room updates.
+  const requests=get('waitingRequests'), requestList=get('requestList');
+  const review=button('reviewRequests','bell','Pedidos de entrada');
+  const badge=document.createElement('span');
+  badge.id='pendingCount';
+  review.append(badge);
+  review.setAttribute('aria-describedby',badge.id);
+  review.setAttribute('aria-haspopup','dialog');
+  review.setAttribute('aria-controls',requests.id);
+  review.hidden=true;
+  actions.insertBefore(review,invite);
+  const defer=decorate(get('deferRequests'),'close','Ver depois');
+  const waiting=new Map(), resolved=new Set();
+  let promptPending=false, requestSequence=0;
+  function updateRequests(){
+    const count=waiting.size;
+    if(!count){
+      promptPending=false;
+      if(requests.open)requests.close();
+    }else{
+      if(badge.textContent!==String(count)){
+        badge.textContent=String(count);
+        get('requestTitle').textContent=count===1?'Pedido de entrada':'Pedidos de entrada';
+      }
+      // Don't interrupt a confirmation or device dialog. The next poll retries.
+      if(promptPending&&!requests.open&&!document.querySelector('dialog[open]')){
+        invite.open=false;
+        requests.showModal();
+        promptPending=false;
+      }
+    }
+    review.hidden=!count||requests.open;
+  }
+  defer.onclick=()=>requests.close();
+  requests.addEventListener('close',updateRequests);
+  review.onclick=()=>{promptPending=true;updateRequests()};
+  function removeRequest(id){
+    waiting.get(id)?.remove();
+    waiting.delete(id);
+  }
+  function addRequest(member,admit){
+    const {id,name}=member;
+    const row=get('requestTemplate').content.firstElementChild.cloneNode(true);
+    const label=row.querySelector('strong'),error=row.querySelector('.request-error');
+    const accept=row.querySelector('.primary'),decline=row.querySelector('.decline');
+    label.textContent=name;
+    label.id='applicant-'+(++requestSequence);
+    row.setAttribute('aria-labelledby',label.id);
+    row.querySelector('.request-avatar').textContent=Array.from(name.trim())[0]?.toUpperCase()||'?';
+    async function decide(allow){
+      if(waiting.get(id)!==row||accept.disabled)return;
+      accept.disabled=decline.disabled=true;
+      row.setAttribute('aria-busy','true');
+      error.hidden=true;
+      try{
+        await admit(id,allow);
+      }catch(e){
+        // A second teacher tab may already have handled this request.
+        if(e.status!==404){
+          accept.disabled=decline.disabled=false;
+          row.removeAttribute('aria-busy');
+          error.hidden=false;
+          return;
+        }
+      }
+      resolved.add(id);
+      removeRequest(id);
+      updateRequests();
+    }
+    accept.onclick=()=>decide(true);
+    decline.onclick=()=>decide(false);
+    waiting.set(id,row);
+    requestList.append(row);
+    if(!requests.open)promptPending=true;
+  }
+  function syncRequests(members,admit){
+    const pending=new Map();
+    for(const m of members){
+      if(m.role==='student'&&m.status==='pending'&&m.online&&!resolved.has(m.id))pending.set(m.id,m);
+    }
+    for(const id of waiting.keys())if(!pending.has(id))removeRequest(id);
+    for(const [id,m] of pending)if(!waiting.has(id))addRequest(m,admit);
+    updateRequests();
+  }
   const closePanel=decorate(panel.querySelector('.panel-close'),'close','Fechar configurações');
   const group=document.createElement('div');
   group.className='essential-options';
@@ -188,10 +273,11 @@
     else if(isCompact())setChat(false);
   });
   window.essentialRoom={
-    sync(state){
+    sync(state,admit){
       const me=state.you;
       const teacher=me.role==='teacher';
       const accepted=me.status==='accepted'&&!state.ended&&!state.ending;
+      syncRequests(teacher&&accepted&&admit?state.members:[],admit);
       const next=me.role+':'+me.status;
       if(initialState!==next){
         initialState=next;
@@ -211,6 +297,7 @@
       get('camera').disabled=!accepted||!!cameraOperation;
     },
     close(){
+      syncRequests([]);
       if(focusedTile)focusTile(null);
       panel.hidden=true;meeting.classList.remove('panel-open');invite.open=false;
       if(clock)clock.open=false;

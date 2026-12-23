@@ -1,5 +1,10 @@
 (() => {
   const dictionary={
+    "Pedido de entrada":"加入申请",
+    "Pedidos de entrada":"加入申请",
+    "Ver depois":"稍后处理",
+    "quer entrar na sala.":"申请加入课堂。",
+    "Não foi possível confirmar a decisão. Tente novamente.":"操作未成功，请重试。",
     "Vermelho":"红色",
     "Azul":"蓝色",
     "Verde":"绿色",
