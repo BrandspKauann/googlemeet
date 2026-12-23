@@ -1,3 +1,4 @@
+import {sessionToken,setSessionCookie} from './session-cookie.mjs';
 import {requireTeacherInvite} from './teacher-invite.mjs';
 import {supportedLanguage} from './languages.mjs';
 import {createSonioxRelay} from './soniox-relay.mjs';
@@ -24,7 +25,7 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
    if(route==='translation/health'){if(req.method!=='GET')fail(405,'Método não permitido.');send(sonioxRelay.configured()?{ready:true,configured:true,model:'Soniox streaming',billingVerified:false}:await translationRelay.health());return}
    const db=await dbProvider();const query=async(sql,params=[])=> (await db.query(sql,params)).rows;
    const event=(room,type,data={},recipient=null)=>query('INSERT INTO ag_events(room_id,type,data,recipient_id) VALUES($1,$2,$3::jsonb,$4)',[room,type,JSON.stringify(data),recipient]);
-   const authUser=async()=>{const token=req.headers.cookie?.match(/(?:^|;\s*)session=([a-f0-9]{48})/)?.[1];if(!token)fail(401,'Entre na conta da professora.');const rows=await query('SELECT u.* FROM ag_users u JOIN ag_sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now()',[hash(token)]);if(!rows[0])fail(401,'Sua sessão expirou. Entre novamente.');return rows[0]};
+   const authUser=async()=>{const token=sessionToken(req);if(!token)fail(401,'Entre na conta da professora.');const rows=await query('SELECT u.* FROM ag_users u JOIN ag_sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now()',[hash(token)]);if(!rows[0])fail(401,'Sua sessão expirou. Entre novamente.');return rows[0]};
    if(route==='auth'&&req.method==='POST'){
     const b=await body(req);const email=clean(b.email,200).toLowerCase(),password=typeof b.password==='string'?b.password:'';if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8||password.length>200)fail(400,'Use e-mail válido e senha de 8 a 200 caracteres.');
     const ip=(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'local').toString().split(',')[0];const rate=(await query("INSERT INTO ag_rate_limits(key,window_start,count) VALUES($1,now(),1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN 1 ELSE ag_rate_limits.count+1 END,window_start=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN now() ELSE ag_rate_limits.window_start END RETURNING count",[hash(ip)]))[0];if(rate.count>20)fail(429,'Muitas tentativas. Aguarde um minuto.');
@@ -32,7 +33,14 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
     let u=(await query('SELECT * FROM ag_users WHERE email=$1',[email]))[0];
     if(b.mode==='register'){if(u)fail(409,'Esta conta já existe. Use Entrar.');const name=clean(b.name,60)||'Professor';const salt=id(),passwordHash=(await scrypt(password,salt,64)).toString('hex');try{u=(await query('INSERT INTO ag_users(id,email,name,salt,password_hash) VALUES($1,$2,$3,$4,$5) RETURNING *',[id(),email,name,salt,passwordHash]))[0]}catch(e){if(e.code==='23505')fail(409,'Esta conta já existe.');throw e}}
     else if(!u||!timingSafeEqual(await scrypt(password,u.salt,64),Buffer.from(u.password_hash,'hex')))fail(401,'E-mail ou senha incorretos.');
-    const token=id();await query("INSERT INTO ag_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '24 hours')",[hash(token),u.id]);const secure=!!process.env.VERCEL||req.headers['x-forwarded-proto']==='https'||req.headers.origin?.startsWith('https:');res.setHeader('Set-Cookie',`session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${secure?'; Secure':''}`);send({name:u.name});return;
+    const token=id();await query("INSERT INTO ag_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '24 hours')",[hash(token),u.id]);setSessionCookie(req,res,token);send({name:u.name});return;
+   }
+   if(route==='logout'){
+    if(req.method!=='POST')fail(405,'Método não permitido.');
+    const current=sessionToken(req);
+    if(current) await query('DELETE FROM ag_sessions WHERE token_hash=$1',[hash(current)]);
+    setSessionCookie(req,res);
+    send({ok:true});return;
    }
    if(route==='me'){const u=await authUser();send({name:u.name,email:u.email});return}
    if(route==='rooms'&&req.method==='POST'){

@@ -1,3 +1,4 @@
+import {sessionToken,setSessionCookie} from './cloud/session-cookie.mjs';
 import {requireTeacherInvite} from './cloud/teacher-invite.mjs';
 import {supportedLanguage} from './cloud/languages.mjs';
 import http from 'node:http';
@@ -23,7 +24,7 @@ export function createApp(dataDir=path.join(root,'data'),asrConfig={url:'http://
  const member=(req,r)=>{const token=req.headers.authorization?.replace(/^Bearer /,'');const m=r.members.find(m=>m.token===token);if(!m)fail(401,'Entrada não autorizada. Abra novamente o link da sala.');return m};
  const accepted=m=>{if(m.status!=='accepted')fail(403,'Aguarde a aprovação da professora.')};
  const teacher=m=>{accepted(m);if(m.role!=='teacher')fail(403,'Somente a professora pode realizar esta ação.')};
- const user=req=>{const cookie=req.headers.cookie?.match(/(?:^|;\s*)session=([a-f0-9]+)/)?.[1];const s=sessions.get(cookie);if(!s||s.expires<Date.now())fail(401,'Entre na sua conta de professora.');return db.users.find(u=>u.id===s.user)};
+ const user=req=>{const cookie=sessionToken(req);const s=sessions.get(cookie);if(!s||s.expires<Date.now())fail(401,'Entre na sua conta de professora.');return db.users.find(u=>u.id===s.user)};
  async function body(req){let size=0,chunks=[];for await(const c of req){size+=c.length;if(size>100000)fail(413,'Conteúdo muito grande.');chunks.push(c)}try{return JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{fail(400,'Dados inválidos.')}}
  const text=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
  const lang=v=>supportedLanguage(v)?v:'pt';
@@ -41,7 +42,14 @@ export function createApp(dataDir=path.join(root,'data'),asrConfig={url:'http://
     let u=db.users.find(u=>u.email===email);
     if(b.mode==='register'){if(u)fail(409,'Esta conta já existe. Use Entrar.');const name=text(b.name,60)||'Professor';const salt=id();u={id:id(),name,email,salt,hash:scryptSync(password,salt,64).toString('hex')};db.users.push(u);save()}
     else if(!u||!timingSafeEqual(scryptSync(password,u.salt,64),Buffer.from(u.hash,'hex')))fail(401,'E-mail ou senha incorretos.');
-    const token=id();sessions.set(token,{user:u.id,expires:Date.now()+86400000});res.setHeader('Set-Cookie',`session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400`);json({name:u.name});return;
+    const token=id();sessions.set(token,{user:u.id,expires:Date.now()+86400000});setSessionCookie(req,res,token);json({name:u.name});return;
+   }
+   if(p==='/api/logout'){
+    if(req.method!=='POST')fail(405,'Método não permitido.');
+    const current=sessionToken(req);
+    if(current) sessions.delete(current);
+    setSessionCookie(req,res);
+    json({ok:true});return;
    }
    if(p==='/api/me'){const u=user(req);json({name:u.name,email:u.email});return}
    if(p==='/api/config'){json({mode:'local',encrypted:false,localASR:true});return}

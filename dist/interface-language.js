@@ -1,5 +1,7 @@
 (() => {
   const dictionary={
+    'Sair da conta':'退出登录',
+    'Não foi possível sair da conta. Tente novamente.':'退出登录失败，请重试。',
     "Como funciona":"使用指南",
     "Recursos":"课堂功能",
     "Dúvidas":"常见问题",

@@ -151,3 +151,10 @@ body:not(.class-entry) #lobby .lobbycard:has(#lobbyStatus:not(:empty)){display:b
 }
 :lang(zh) .duet-copy p{text-wrap:balance}
 @media(forced-colors:active){.duet-copy h1 span{-webkit-text-fill-color:currentColor}}
+
+#createForm #signOut{
+  display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:44px;
+  margin:10px 0 -10px;border:0;border-radius:40px;color:#5042bf;background:transparent;font-size:15px
+}
+#createForm #signOut:hover{background:#f0efff;box-shadow:none}
+#signOut svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}

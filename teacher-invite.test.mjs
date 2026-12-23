@@ -9,7 +9,7 @@ import {createApp} from './server.mjs';
 import {createCloudHandler} from './cloud/handler.mjs';
 
 for (const backend of ['local', 'cloud']) {
-  test(backend + ' requires an exact teacher invitation only when creating accounts', async t => {
+  async function setup(t) {
     const previous = process.env.TEACHER_INVITE_CODE;
     t.after(() => {
       if (previous === undefined) delete process.env.TEACHER_INVITE_CODE;
@@ -36,6 +36,11 @@ for (const backend of ['local', 'cloud']) {
     const auth = data => fetch(base + 'auth', {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
     });
+    return {base, inviteCode, credentials, account, auth};
+  }
+
+  test(backend + ' requires an exact teacher invitation only when creating accounts', async t => {
+    const {base, inviteCode, credentials, account, auth} = await setup(t);
 
     delete process.env.TEACHER_INVITE_CODE;
     assert.equal((await auth(account)).status, 503);
@@ -62,5 +67,38 @@ for (const backend of ['local', 'cloud']) {
 
     delete process.env.TEACHER_INVITE_CODE;
     assert.equal((await auth({mode: 'login', ...credentials})).status, 200);
+  });
+
+  test(backend + ' logout ends only the current session and keeps the teacher account', async t => {
+    const {base, inviteCode, credentials, account, auth} = await setup(t);
+    process.env.TEACHER_INVITE_CODE = inviteCode;
+    const login = {mode: 'login', ...credentials};
+    const session = async data => {
+      const response = await auth(data);
+      assert.equal(response.status, 200);
+      return response.headers.get('set-cookie').split(';')[0];
+    };
+    const me = cookie => fetch(base + 'me', {headers: {cookie}});
+    const first = await session(account);
+    const other = await session(login);
+    assert.notEqual(first, other);
+
+    assert.equal((await fetch(base + 'logout', {headers: {cookie: first}})).status, 405);
+    assert.equal((await me(first)).status, 200);
+    // Cover a normal sign-out, a retry with the expired session and a request without a cookie.
+    for (const headers of [{cookie: first}, {cookie: first}, {}]) {
+      const response = await fetch(base + 'logout', {method: 'POST', headers});
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {ok: true});
+      const cookie = response.headers.get('set-cookie');
+      assert.match(cookie, /^session=;/);
+      assert.match(cookie, /;\s*Max-Age=0(?:;|$)/i);
+      assert.match(cookie, /;\s*Path=\/(?:;|$)/i);
+      assert.match(cookie, /;\s*HttpOnly(?:;|$)/i);
+      assert.equal((await me(first)).status, 401);
+      assert.equal((await me(other)).status, 200);
+    }
+    const fresh = await session(login);
+    assert.deepEqual(await (await me(fresh)).json(), {name: 'Professor', email: credentials.email});
   });
 }

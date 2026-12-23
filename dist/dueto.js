@@ -5,6 +5,21 @@
   const info = $('duetInfo');
   if (roomId) document.body.classList.add('class-entry');
 
+  const signOut = $('signOut');
+  const createRoom = $('createForm').querySelector('.create-room');
+  signOut.onclick = async () => {
+    if (createRoom.disabled || signOut.disabled) return;
+    signOut.disabled = createRoom.disabled = true;
+    $('lobbyStatus').textContent = '';
+    try {
+      await api('logout', {}, true);
+      location.replace('/');
+    } catch {
+      $('lobbyStatus').textContent = 'Não foi possível sair da conta. Tente novamente.';
+      signOut.disabled = createRoom.disabled = false;
+    }
+  };
+
   function showAccess(mode) {
     const registering = mode === 'register';
     if (submit.disabled) return;
