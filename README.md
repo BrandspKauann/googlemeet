@@ -12,6 +12,12 @@ Requer Node.js 22 ou superior. Execute `npm ci` e escolha um dos modos abaixo. `
 
 Para importar este repositório na Vercel, use a raiz `.` como Root Directory, preset **Other**, build `npm run build` e saída `dist`. Configure o banco antes de publicar, seguindo [VERCEL-NEON.md](VERCEL-NEON.md).
 
+## Contas de professores
+
+Configure `TEACHER_INVITE_CODE` no servidor com oito dígitos, mantendo os zeros iniciais. Na Vercel, defina a variável como sensível e faça uma nova implantação. Para os dois modos locais, use um arquivo `.env.local` na raiz e reinicie o processo. Não inclua o código no Git nem nos arquivos públicos.
+
+O convite é reutilizável até a troca do valor. Sem uma configuração válida, novos cadastros ficam suspensos. Professores com conta continuam entrando apenas com e-mail e senha. Alunos usam o link da aula.
+
 ## Desenvolvimento local
 
 Há duas versões de desenvolvimento:
@@ -23,7 +29,7 @@ Para conectar à Vercel e ao Neon, siga [VERCEL-NEON.md](VERCEL-NEON.md). O cód
 
 Execute `npm start` nesta pasta e abra http://localhost:4178 no Chrome.
 
-1. Crie a conta local da professora (nome, e-mail e senha de pelo menos 8 caracteres).
+1. Crie a conta local com e-mail, senha de 8 a 200 caracteres e o código de convite.
 2. Escolha seu nome na aula, seu idioma e o idioma do aluno. Crie a sala e copie o convite.
 3. Para testar neste computador, abra o convite numa nova aba independente ou janela anônima; informe somente o nome do aluno. A sala aplica o idioma definido pela professora.
 4. Aceite o pedido na tela da professora. Ative câmera e microfone em cada lado. Use fones para evitar retorno de áudio.

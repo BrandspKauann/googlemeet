@@ -1,3 +1,4 @@
+import {requireTeacherInvite} from './teacher-invite.mjs';
 import {supportedLanguage} from './languages.mjs';
 import {createSonioxRelay} from './soniox-relay.mjs';
 import {createASRRelay} from './asr-relay.mjs';
@@ -27,8 +28,9 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
    if(route==='auth'&&req.method==='POST'){
     const b=await body(req);const email=clean(b.email,200).toLowerCase(),password=typeof b.password==='string'?b.password:'';if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8||password.length>200)fail(400,'Use e-mail válido e senha de 8 a 200 caracteres.');
     const ip=(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'local').toString().split(',')[0];const rate=(await query("INSERT INTO ag_rate_limits(key,window_start,count) VALUES($1,now(),1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN 1 ELSE ag_rate_limits.count+1 END,window_start=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN now() ELSE ag_rate_limits.window_start END RETURNING count",[hash(ip)]))[0];if(rate.count>20)fail(429,'Muitas tentativas. Aguarde um minuto.');
+    if(b.mode==='register')requireTeacherInvite(b.inviteCode,fail);
     let u=(await query('SELECT * FROM ag_users WHERE email=$1',[email]))[0];
-    if(b.mode==='register'){if(u)fail(409,'Esta conta já existe. Use Entrar.');const name=clean(b.name,60);if(!name)fail(400,'Informe seu nome.');const salt=id(),passwordHash=(await scrypt(password,salt,64)).toString('hex');try{u=(await query('INSERT INTO ag_users(id,email,name,salt,password_hash) VALUES($1,$2,$3,$4,$5) RETURNING *',[id(),email,name,salt,passwordHash]))[0]}catch(e){if(e.code==='23505')fail(409,'Esta conta já existe.');throw e}}
+    if(b.mode==='register'){if(u)fail(409,'Esta conta já existe. Use Entrar.');const name=clean(b.name,60)||'Professor';const salt=id(),passwordHash=(await scrypt(password,salt,64)).toString('hex');try{u=(await query('INSERT INTO ag_users(id,email,name,salt,password_hash) VALUES($1,$2,$3,$4,$5) RETURNING *',[id(),email,name,salt,passwordHash]))[0]}catch(e){if(e.code==='23505')fail(409,'Esta conta já existe.');throw e}}
     else if(!u||!timingSafeEqual(await scrypt(password,u.salt,64),Buffer.from(u.password_hash,'hex')))fail(401,'E-mail ou senha incorretos.');
     const token=id();await query("INSERT INTO ag_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '24 hours')",[hash(token),u.id]);const secure=!!process.env.VERCEL||req.headers['x-forwarded-proto']==='https'||req.headers.origin?.startsWith('https:');res.setHeader('Set-Cookie',`session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${secure?'; Secure':''}`);send({name:u.name});return;
    }

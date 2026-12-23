@@ -8,6 +8,8 @@ import {createCloudHandler} from './cloud/handler.mjs';
 import {createASRRelay} from './cloud/asr-relay.mjs';
 import {createTranslationRelay} from './cloud/translation-relay.mjs';
 
+const inviteCode = process.env.TEACHER_INVITE_CODE = '01235813';
+
 test('cloud translation uses assigned viewer language, authorizes membership and does not persist plaintext',async()=>{
  const db=new PGlite();await db.exec(fs.readFileSync(new URL('./db/schema.sql',import.meta.url),'utf8'));const calls=[];
  const translationRelay=createTranslationRelay({getConfig:()=>({enabled:'1',url:'https://voice.example.test',secret:'translation-private-secret'}),fetcher:async(url,options)=>{calls.push({url,options});return Response.json(url.endsWith('/health')?{ready:true,model:'opus-mt',languages:['pt','zh'],secret:'translation-private-secret'}:{text:'你好，老师。',source:'es',target:'en',model:'opus-mt',processingMs:12,secret:'translation-private-secret'})}});
@@ -16,7 +18,7 @@ test('cloud translation uses assigned viewer language, authorizes membership and
  try{
   const config=await(await json('config')).json();assert.equal(config.remoteTranslation,true);assert.ok(!JSON.stringify(config).includes('secret'));
   const health=await(await json('translation/health')).json();assert.equal(health.ready,true);assert.ok(!JSON.stringify(health).includes('secret'));assert.equal((await json('translation/health',{})).status,405);calls.length=0;
-  const auth=await json('auth',{mode:'register',name:'Teacher',email:'translation-cloud@example.test',password:'test-password'}),cookie=auth.headers.get('set-cookie').split(';')[0];
+  const auth=await json('auth',{mode:'register',inviteCode,name:'Teacher',email:'translation-cloud@example.test',password:'test-password'}),cookie=auth.headers.get('set-cookie').split(';')[0];
   const room=await(await json('rooms',{title:'Translation test',language:'pt',targetLanguage:'zh'},{Cookie:cookie})).json(),route='rooms/'+room.id;
   const student=await(await json(route+'/join',{name:'Student',language:'en'})).json(),authStudent={Authorization:'Bearer '+student.token},authTeacher={Authorization:'Bearer '+room.token};
   const phrase='Frase de aula sem armazenamento.';
@@ -49,7 +51,7 @@ test('cloud Whisper requires approved room membership, uses assigned language an
  async function json(path,data,headers={}){return fetch(root+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...headers},body:data===undefined?undefined:JSON.stringify(data)});}
  try{
   const config=await(await json('config')).json();assert.equal(config.remoteASR,true);assert.ok(!JSON.stringify(config).includes('secret'));
-  const auth=await json('auth',{mode:'register',name:'Teacher',email:'whisper-cloud@example.test',password:'test-password'}),cookie=auth.headers.get('set-cookie').split(';')[0];
+  const auth=await json('auth',{mode:'register',inviteCode,name:'Teacher',email:'whisper-cloud@example.test',password:'test-password'}),cookie=auth.headers.get('set-cookie').split(';')[0];
   const room=await(await json('rooms',{title:'Voice test',language:'pt',targetLanguage:'zh'},{Cookie:cookie})).json(),route='rooms/'+room.id;
   const student=await(await json(route+'/join',{name:'Student',language:'en'})).json();
   const wav=Buffer.alloc(32044);wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(32000,40);
@@ -65,7 +67,7 @@ test('PostgreSQL cloud API isolates rooms, persists sessions, pages encrypted sp
  const db=new PGlite();await db.exec(fs.readFileSync(new URL('./db/schema.sql',import.meta.url),'utf8'));let handler=createCloudHandler(()=>db);const app=http.createServer((q,s)=>handler(q,s));await new Promise(r=>app.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.address().port;
  async function req(p,b,token,cookie){const res=await fetch(base+'/api/'+p,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{})},...(b===undefined?{}:{body:JSON.stringify(b)})});return {status:res.status,data:await res.json(),cookie:res.headers.get('set-cookie')?.split(';')[0]}}
  try{
-  const login=await req('auth',{mode:'register',name:'Professora',email:'cloud@example.test',password:'test-password'});assert.equal(login.status,200);const cookie=login.cookie;
+  const login=await req('auth',{mode:'register',inviteCode,name:'Professora',email:'cloud@example.test',password:'test-password'});assert.equal(login.status,200);const cookie=login.cookie;
   const r=(await req('rooms',{title:'Aula privada',language:'pt',targetLanguage:'zh',name:'Nome escolhido na aula'},null,cookie)).data;assert.equal(r.encrypted,true);assert.equal(r.transcripts,undefined);assert.equal(r.you.name,'Nome escolhido na aula');assert.equal(r.teacherLanguage,'pt');assert.equal(r.studentLanguage,'zh');const route='rooms/'+r.id;
   assert.equal((await req('rooms',{language:'pt',targetLanguage:'invalid'},null,cookie)).status,400);
   const info=(await req(route+'/info')).data;assert.equal(info.studentLanguage,'zh');
@@ -102,7 +104,7 @@ test('Soniox temporary credentials require an approved member, ignore requested 
  const server=http.createServer(createCloudHandler(()=>db,{sonioxRelay}));await new Promise(r=>server.listen(0,'127.0.0.1',r));const root='http://127.0.0.1:'+server.address().port;
  const api=(path,data,headers={})=>fetch(root+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...headers},body:data===undefined?undefined:JSON.stringify(data)});
  try{const cfg=await(await api('config')).json();assert.equal(cfg.speechProvider,'soniox');assert.equal(cfg.remoteASR,true);assert.ok(!JSON.stringify(cfg).includes('apiKey'));
- const auth=await api('auth',{mode:'register',name:'Teacher',email:'soniox-auth@example.test',password:'test-password'}),cookie=auth.headers.get('set-cookie').split(';')[0];const room=await(await api('rooms',{language:'zh',targetLanguage:'pt'},{Cookie:cookie})).json(),route='rooms/'+room.id;const teacher={Authorization:'Bearer '+room.token};
+ const auth=await api('auth',{mode:'register',inviteCode,name:'Teacher',email:'soniox-auth@example.test',password:'test-password'}),cookie=auth.headers.get('set-cookie').split(';')[0];const room=await(await api('rooms',{language:'zh',targetLanguage:'pt'},{Cookie:cookie})).json(),route='rooms/'+room.id;const teacher={Authorization:'Bearer '+room.token};
  const student=await(await api(route+'/join',{name:'Student'})).json(),studentAuth={Authorization:'Bearer '+student.token};assert.equal((await api(route+'/soniox',{})).status,401);assert.equal((await api(route+'/soniox',{},studentAuth)).status,403);assert.equal(calls.length,0);await api(route+'/admit',{id:student.you.id,accept:true},teacher);assert.equal((await api(route+'/soniox',undefined,teacher)).status,405);
  const response=await api(route+'/soniox',{target:'en'},studentAuth);assert.equal(response.status,200);assert.equal((await response.json()).target,'zh');assert.equal(calls[0].member.language,'pt');
  for(let i=0;i<3;i++)assert.equal((await api(route+'/soniox',{},studentAuth)).status,200);assert.equal((await api(route+'/soniox',{},studentAuth)).status,429);

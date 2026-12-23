@@ -2,20 +2,6 @@ const $=id=>document.getElementById(id);
 const passwordField=$('password'),passwordToggle=$('togglePassword');
 function setPasswordVisible(visible){passwordField.type=visible?'text':'password';passwordToggle.setAttribute('aria-pressed',String(visible));passwordToggle.setAttribute('aria-label',visible?'Ocultar senha':'Mostrar senha');passwordToggle.title=visible?'Ocultar senha':'Mostrar senha';}
 passwordToggle.onclick=()=>setPasswordVisible(passwordField.type==='password');
-$('authForm').addEventListener('submit',()=>setPasswordVisible(false));
-$('accessSwitch').onclick=()=>{
-  const submit=$('accessSubmit'), registering=submit.value==='login';
-  setPasswordVisible(false);
-  $('signupName').hidden=!registering;
-  $('teacherName').required=registering;
-  passwordField.autocomplete=registering?'new-password':'current-password';
-  submit.value=registering?'register':'login';
-  submit.textContent=registering?'Criar conta':'Entrar';
-  $('accessSwitch').textContent=registering?'Voltar ao login':'Criar conta';
-  $('accessTitle').textContent=registering?'Criar conta':'Acesso do professor';
-  $('lobbyStatus').textContent='';
-  $(registering?'teacherName':'email').focus();
-};
 const names=window.languageRouting.labels;
 let roomId=new URLSearchParams(location.search).get('room'),token='',state,cursor=0,pollTimer,closing=false,finished=false,lastApproval='',transcriptCursor='0',historyCursor='0',profile,transcriptsLoaded=false;
 let cameraStream,rawCameraStream,audioStream,screenStream,viewLang='en',translationQueue=Promise.resolve(),sending=new Set();
@@ -72,8 +58,16 @@ function syncVoicePolicy(){const enabled=state.lesson?.captionsEnabled!==false;w
 
 function busy(button,fn){button.disabled=true;return Promise.resolve().then(fn).catch(e=>toast(e.message)).finally(()=>button.disabled=false)}
 function downloadText(text,filename){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
-$('authForm').onsubmit=async e=>{e.preventDefault();const button=e.submitter;await busy(button,async()=>{try{const u=await api('auth',{mode:button.value,email:$('email').value,password:$('password').value,name:button.value==='register'?$('teacherName').value:''},true);$('password').value='';signedIn(u)}catch(e){$('lobbyStatus').textContent=e.message}})};
-function signedIn(u){$('authForm').hidden=true;$('createForm').hidden=false;$('welcome').textContent='Olá, '+u.name+'. Vamos abrir sua aula?';$('teacherDisplayName').value=u.name;$('lobbyStatus').textContent=''}
+function signedIn(u){
+  $('accessDialog').close();
+  $('duetInfo').close();
+  document.body.classList.add('class-entry');
+  $('createForm').hidden=false;
+  const needsName = !u.name || u.name === 'Professor';
+  $('welcome').textContent=needsName?'Vamos abrir sua aula?':'Olá, '+u.name+'. Vamos abrir sua aula?';
+  $('teacherDisplayName').value=needsName?'':u.name;
+  $('lobbyStatus').textContent='';
+}
 $('createForm').onsubmit=async e=>{e.preventDefault();await busy(e.submitter,async()=>{await window.roomSecurity.create();const result=await api('rooms',{title:$('roomTitle').value,name:$('teacherDisplayName').value,language:$('teacherLanguage').value,targetLanguage:$('targetLanguage').value},true);roomId=result.roomId;history.replaceState({},'',`?room=${roomId}`);await enter(result)})};
 $('joinForm').onsubmit=async e=>{e.preventDefault();await busy(e.submitter,async()=>enter(await api('join',{name:$('studentName').value})))};
 async function init(){try{profile=await window.roomSecurity.init();if(profile.mode==='local'){const link=document.createElement('a');link.href='/asr-compare.html';link.textContent='Comparar Whisper com um áudio de teste';$('createForm').append(link)}if(profile.mode==='cloud'){document.querySelector('header .tag').textContent='SALA PRIVADA';window.localASR?.cloudMode(profile);document.body.classList.toggle('server-recognition',!!profile.remoteASR);}if(roomId){await window.roomSecurity.activate(roomId);$('teacherEntry').hidden=true;$('studentEntry').hidden=false;try{const info=await api('info');$('joinTitle').textContent=info.title;if(info.ended){$('joinForm').hidden=true;$('lobbyStatus').textContent='Esta aula já foi encerrada.'}const saved=sessionStorage.getItem('aula:'+roomId)||await window.roomSecurity.savedToken(roomId);if(saved){token=saved;try{const s=await api('resume',{});await enter({...s,token,roomId})}catch{token='';sessionStorage.removeItem('aula:'+roomId)}}}catch(e){$('lobbyStatus').textContent=e.message;$('joinForm').hidden=true}}else{try{signedIn(await api('me',undefined,true))}catch{}}}catch(error){$('lobbyStatus').textContent=error.message;}}

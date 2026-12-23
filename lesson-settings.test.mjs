@@ -6,6 +6,8 @@ import {PGlite} from '@electric-sql/pglite';
 import {createCloudHandler} from './cloud/handler.mjs';
 import {lessonSettings, publicLessonSettings, updateLessonSettings} from './cloud/lesson-settings.mjs';
 
+const inviteCode = process.env.TEACHER_INVITE_CODE = '01235813';
+
 test('official lesson clock starts independently, pauses and resumes without counting the break', () => {
   const created = Date.parse('2026-11-23T10:00:00Z'), start = created + 15 * 60_000;
   const defaults = lessonSettings(); assert.equal(defaults.status, 'idle'); assert.equal(defaults.captionsEnabled, true);
@@ -42,11 +44,11 @@ test('teacher controls persist across sessions; students cannot bill while capti
   const endpoint = 'http://127.0.0.1:' + server.address().port + '/api/';
   const req = (route, data, headers = {}) => fetch(endpoint + route, {method: data === undefined ? 'GET' : 'POST', headers: {'Content-Type': 'application/json', ...headers}, body: data === undefined ? undefined : JSON.stringify(data)});
   try {
-    const auth = await req('auth', {mode: 'register', name: 'Teacher', email: 'lesson-settings@example.test', password: 'test-password'});
+    const auth = await req('auth', {mode:'register',inviteCode, name: 'Teacher', email: 'lesson-settings@example.test', password: 'test-password'});
     const cookie = auth.headers.get('set-cookie').split(';')[0];
     const room = await (await req('rooms', {language: 'zh', targetLanguage: 'pt'}, {Cookie: cookie})).json();
     const route = 'rooms/' + room.id, teacher = {Authorization: 'Bearer ' + room.token};
-    const authOther = await req('auth', {mode: 'register', name: 'Other teacher', email: 'lesson-isolation@example.test', password: 'another-password'});
+    const authOther = await req('auth', {mode:'register',inviteCode, name: 'Other teacher', email: 'lesson-isolation@example.test', password: 'another-password'});
     const otherCookie = authOther.headers.get('set-cookie').split(';')[0];
     const otherRoom = await (await req('rooms', {language: 'pt', targetLanguage: 'zh'}, {Cookie: otherCookie})).json();
     const otherRoute = 'rooms/' + otherRoom.id, otherTeacher = {Authorization: 'Bearer ' + otherRoom.token};

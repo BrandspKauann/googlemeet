@@ -1,32 +1,73 @@
 <!doctype html>
 <html lang="pt-BR">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><title>Aula Global — sua sala sem fronteiras</title><link rel="stylesheet" href="style.css?v=20261101-live1"><link rel="stylesheet" href="design.css?v=20261223-script1"><link rel="stylesheet" href="home.css?v=2"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><title>Aula Global — sua sala sem fronteiras</title><link rel="stylesheet" href="style.css?v=20261101-live1"><link rel="stylesheet" href="design.css?v=20261223-script1"><link rel="stylesheet" href="home.css?v=3"></head>
 <body>
-<header class="app-header"><a class="brand" href="/" aria-label="Aula Global, início"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg></span>Aula<span class="thin">Global</span></a><div class="session" id="sessionTitle">Um novo jeito de se entender.</div><span class="tag">LOCALHOST</span></header>
+<header class="app-header">
+  <a class="brand" href="/" aria-label="Aula Global, início"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg></span>Aula<span class="thin">Global</span></a>
+  <div id="sessionTitle" hidden></div><span class="tag" hidden></span>
+  <nav class="duet-nav"><button data-info="steps">Como funciona</button><button data-info="resources">Recursos</button><button data-info="faq">Dúvidas</button></nav>
+  <div class="duet-account"><div id="interfaceLanguage" role="group" aria-label="Idioma da interface"><button type="button" lang="zh-CN" data-lang="zh" aria-label="简体中文">中文</button><button type="button" lang="pt-BR" data-lang="pt" aria-label="Português">PT</button></div><button class="duet-login" data-access="login">Entrar</button><button type="button" class="duet-signup" data-access="register">Criar conta<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></button></div>
+</header>
 <section id="lobby" class="lobby">
-<div class="world" aria-hidden="true">
-  <svg viewBox="0 0 1031 902" overflow="hidden"><defs><clipPath id="mapBounds"><rect width="1031" height="902"/></clipPath></defs><image clip-path="url(#mapBounds)" href="global-map.webp" width="1585" height="992" y="-90"/></svg>
+<div id="dueto">
+  <div class="duet-hero">
+    <div class="duet-copy">
+      <span class="duet-tag"><span class="duet-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>Legendas em tempo real</span>
+      <h1>Você ensina <span>em mandarim.</span></h1>
+      <p>O aluno acompanha no idioma dele. Quando ele responde, você lê a tradução em chinês.</p>
+      <button class="duet-start" data-access="register">Criar minha sala<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+    </div>
+    <div class="duet-scene" role="group" aria-label="Exemplo de uma aula com tradução">
+      <img class="duet-teacher" src="./dueto-professora.webp" alt="" width="345" height="426" fetchpriority="high">
+      <img class="duet-learner" src="./dueto-aluno.webp" alt="" width="268" height="365">
+      <span class="duet-live">Ao vivo</span>
+      <div class="duet-bubble duet-ask" data-user-content="true"><span class="duet-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><div><strong lang="zh-CN">你喜欢喝茶吗？</strong><span lang="pt-BR">Você gosta de chá?</span></div></div>
+      <div class="duet-bubble duet-answer" data-user-content="true"><span class="duet-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><div><strong lang="pt-BR">Sim, chá verde!</strong><span lang="zh-CN">喜欢，绿茶！</span></div></div>
+    </div>
+  </div>
+  <div class="duet-strip">
+    <button data-info="resources"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7Z"/></svg>Tradução nos dois sentidos</button>
+    <button data-info="resources"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4m0-7V6m-3 3 3-3 3 3"/></svg>Compartilhamento de tela</button>
+    <button data-info="resources"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></svg>Transcrição bilíngue</button>
+  </div>
+  <div class="duet-links"><button data-info="steps">Como funciona</button><button data-info="faq">Dúvidas</button></div>
 </div>
+<dialog id="duetInfo" aria-labelledby="duetInfoHeading">
+  <button type="button" class="duet-close" aria-label="Fechar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><h2 id="duetInfoHeading"></h2>
+  <div id="steps">
+    <h3>1. Configure sua aula</h3><p>Entre como professor e escolha o idioma de cada participante.</p>
+    <h3>2. Convide o aluno</h3><p>Crie a sala, envie o link e aceite o pedido de entrada.</p>
+    <h3>3. Converse com legendas</h3><p>Com a tradução ativa, ligue o microfone para ver as falas nos dois idiomas.</p>
+  </div>
+  <div id="resources">
+    <h3>Tradução nos dois sentidos</h3><p>Cada participante vê a fala original e a tradução na mesma conversa.</p>
+    <h3>Compartilhamento de tela</h3><p>Mostre uma aba, uma janela ou a tela inteira durante a aula.</p>
+    <h3>Transcrição bilíngue</h3><p>Baixe as falas reconhecidas e as traduções disponíveis ao final da aula.</p>
+  </div>
+  <div id="faq">
+    <h3>Como crio minha conta?</h3><p>Use seu e-mail, uma senha e o código de convite fornecido pela equipe do Aula Global.</p>
+    <h3>O aluno precisa de código?</h3><p>O aluno entra pelo link da aula, informa o nome e aguarda a aprovação do professor.</p>
+    <h3>Preciso de convite para entrar de novo?</h3><p>Se você já tem conta, entre com o e-mail e a senha.</p>
+  </div>
+</dialog>
+<dialog id="accessDialog" aria-labelledby="accessTitle">
+  <button type="button" class="duet-close" aria-label="Fechar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><form id="authForm">
+    <h2 id="accessTitle">Acesso do professor</h2>
+    <label for="email">E-mail</label><div class="access-field"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 8 6a2 2 0 0 0 2 0l8-6"/></svg><input id="email" type="email" required maxlength="200" autocomplete="email" placeholder="E-mail"></div>
+    <label for="password">Senha</label><div class="access-field password-control"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M6 10V8a6 6 0 0 1 12 0v2"/></svg>
+      <input id="password" type="password" minlength="8" maxlength="200" required autocomplete="current-password" autocapitalize="none" spellcheck="false" placeholder="Sua senha"><button id="togglePassword" type="button" aria-label="Mostrar senha" aria-controls="password" aria-pressed="false" title="Mostrar senha"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button>
+    </div>
+    <div id="signupInvite" hidden>
+      <label for="inviteCode">Código de convite</label>
+      <div class="access-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v3m0 3v2m0 3v3"/></svg>
+      <input id="inviteCode" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 dígitos" disabled></div>
+    </div>
+    <p id="accessError" role="alert"></p>
+    <button class="primary" id="accessSubmit" type="submit" value="login">Entrar</button>
+    <button type="button" id="accessSwitch">Criar conta</button>
+  </form>
+</dialog>
 <div class="lobbycard"><div id="teacherEntry">
-<form id="authForm">
-  <h1>Ensine chinês ao mundo.</h1>
-  <h2 id="accessTitle">Acesso do professor</h2>
-  <div class="access-field" id="signupName" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 7 0 0 1 16 0v2"/></svg>
-    <input id="teacherName" maxlength="60" autocomplete="name" placeholder="Seu nome" aria-label="Seu nome">
-  </div>
-  <div class="access-field">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 8 6a2 2 0 0 0 2 0l8-6"/></svg>
-    <input id="email" type="email" required autocomplete="email" placeholder="E-mail" aria-label="E-mail">
-  </div>
-  <div class="access-field password-control">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M6 10V8a6 6 0 0 1 12 0v2"/></svg>
-    <input id="password" type="password" minlength="8" required autocomplete="current-password" autocapitalize="none" spellcheck="false" aria-label="Senha" placeholder="Senha">
-    <button id="togglePassword" type="button" aria-label="Mostrar senha" aria-controls="password" aria-pressed="false" title="Mostrar senha"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button>
-  </div>
-  <button class="primary" id="accessSubmit" type="submit" value="login">Entrar</button>
-  <button type="button" id="accessSwitch">Criar conta</button>
-</form>
 <form id="createForm" hidden><p id="welcome"></p><label>Seu nome nesta aula<input id="teacherDisplayName" maxlength="60" required autocomplete="name"></label><label>Título da aula<input id="roomTitle" value="Minha aula" maxlength="100" required></label><fieldset class="language-setup"><legend>Idiomas da aula</legend><p>Você configura. O aluno só precisa entrar.</p><label>Idioma da professora<select id="teacherLanguage"><option value="pt">Português</option><option value="en">English</option><option value="es">Español</option><option value="zh">中文 — Mandarim</option><option value="th">ไทย — Tailandês</option><option value="ru">Русский — Russo</option><option value="ja">日本語 — Japonês</option><option value="fr">Français — Francês</option><option value="ko">한국어 — Coreano</option></select></label><label>Traduzir para / idioma do aluno<select id="targetLanguage"><option value="en">English</option><option value="zh">中文 — Mandarim</option><option value="pt">Português</option><option value="es">Español</option><option value="th">ไทย — Tailandês</option><option value="ru">Русский — Russo</option><option value="ja">日本語 — Japonês</option><option value="fr">Français — Francês</option><option value="ko">한국어 — Coreano</option></select></label><small>As respostas do aluno voltam traduzidas para o seu idioma.</small></fieldset><button class="primary create-room">Criar sala →</button></form></div>
 <div id="studentEntry" hidden><span class="card-kicker">VOCÊ RECEBEU UM CONVITE</span><h2 id="joinTitle">Entrar na aula</h2><p>Informe seu nome. Sua professora cuidou do resto.</p><form id="joinForm"><label>Seu nome<input id="studentName" maxlength="60" required autocomplete="name" placeholder="Como podemos chamar você?"></label><button class="primary">Pedir para entrar →</button></form></div><p id="lobbyStatus" role="status"></p></div>
 </section>
@@ -36,5 +77,5 @@
 <div class="bottom"><div class="meeting-time"><span id="timer">00:00</span><span id="count">1 pessoa</span></div><div class="controls"><button id="mic" aria-pressed="false">Ligar microfone</button><button id="camera" aria-pressed="false">Ligar câmera</button><button id="share">Compartilhar tela</button><button id="download">Transcrição</button><button id="leave" class="leave">Encerrar reunião</button></div></div><p id="mediaStatus" role="status"></p></section>
 <aside><div class="asidehead"><span class="icon" aria-hidden="true">Aa</span><div><h2>Conversa da aula</h2><p id="myLanguage"></p></div></div><div class="livebox"><div id="teacherLanguageSummary" class="teacher-language-summary" hidden></div><h3>Legendas e tradução</h3><p class="translation-hint">Ligue o microfone para falar. A tradução aparece nas legendas.</p><button id="prepareTranslate" class="primary" hidden>Ativar tradução neste dispositivo</button><p id="translationStatus" role="status">Ligue o microfone para começar. As legendas e a tradução são ativadas automaticamente.</p><label for="message">Prefere escrever?</label><textarea id="message" maxlength="2000" placeholder="Escreva sua mensagem…"></textarea><button id="sendMessage">Enviar para a sala</button><details class="translation-privacy"><summary>Privacidade da aula</summary><small id="translationPrivacy">A voz usa o reconhecimento do navegador. Tela e áudio não são gravados.</small></details></div><div class="transhead"><h3>Transcrição</h3><span id="transcriptStatus">AO VIVO</span></div><div id="transcript" aria-live="polite"></div><p class="note">Transcrição automática: pode conter erros ou omissões.</p></aside></main>
 <dialog id="endDialog"><h2 id="endTitle">Reunião encerrada</h2><p>A transcrição contém as falas reconhecidas de todos os participantes, com original e tradução quando disponível.</p><p id="exportStatus"></p><button id="finalDownload" class="primary">Baixar transcrição bilíngue</button><button id="returnHome" class="primary" hidden>Voltar para a home</button><button id="closeEnd">Fechar</button></dialog><dialog id="confirmEnd"><h2>Encerrar para todos?</h2><p>Vamos salvar os últimos trechos reconhecidos e liberar a transcrição da aula.</p><button id="confirmEndYes" class="leave">Encerrar para todos</button><button id="confirmEndNo">Continuar aula</button></dialog><div id="toast" role="status"></div>
-<script src="language-routing.js?v=20261223-home1"></script><script src="durable.js"></script><script src="security.js?v=20261121-soniox1"></script><script src="presentation.js?v=20261223-script1"></script><script src="chinese-script.js"></script><script src="conversation.js?v=20261223-script1"></script><script src="lesson-companion.js?v=20261123-professora1"></script><script src="lesson-clock.js?v=20261123-professora1"></script><script src="meeting-devices.js?v=20261220-camera2"></script><script src="lesson-voice.js?v=20261123-professora1"></script><script src="screen-zoom.js"></script><script src="asr-utils.js?v=20261101-live1"></script><script src="live-audio.js?v=20261101-live1"></script><script src="live-captions.js?v=20261121-soniox1"></script><script src="device-asr.js"></script><script src="local-asr.js?v=20261101-live1"></script><script src="soniox-asr.js?v=20261123-professora1"></script><script src="speech-engine.js?v=20261121-soniox1"></script><script src="educational-quotes.js"></script><script src="beauty-runtime.js?v=20261123-natural1"></script><script src="background-blur.js?v=20261031-native1"></script><script src="beauty-camera.js?v=20261123-natural1"></script><script src="presenter-camera.js?v=20261122-1"></script><script src="lesson-annotations.js?v=20261123-professora1"></script><script src="lesson-deck.js?v=20261122-1"></script><script src="lesson-presenter.js?v=20261123-professora1"></script><script src="camera-health.js?v=20261220-1"></script><script src="room.js?v=20261223-home1"></script><script src="interface-language.js?v=20261223-home1"></script>
+<script src="language-routing.js?v=20261223-home1"></script><script src="durable.js"></script><script src="security.js?v=20261121-soniox1"></script><script src="presentation.js?v=20261223-script1"></script><script src="chinese-script.js"></script><script src="conversation.js?v=20261223-script1"></script><script src="lesson-companion.js?v=20261123-professora1"></script><script src="lesson-clock.js?v=20261123-professora1"></script><script src="meeting-devices.js?v=20261220-camera2"></script><script src="lesson-voice.js?v=20261123-professora1"></script><script src="screen-zoom.js"></script><script src="asr-utils.js?v=20261101-live1"></script><script src="live-audio.js?v=20261101-live1"></script><script src="live-captions.js?v=20261121-soniox1"></script><script src="device-asr.js"></script><script src="local-asr.js?v=20261101-live1"></script><script src="soniox-asr.js?v=20261123-professora1"></script><script src="speech-engine.js?v=20261121-soniox1"></script><script src="educational-quotes.js"></script><script src="beauty-runtime.js?v=20261123-natural1"></script><script src="background-blur.js?v=20261031-native1"></script><script src="beauty-camera.js?v=20261123-natural1"></script><script src="presenter-camera.js?v=20261122-1"></script><script src="lesson-annotations.js?v=20261123-professora1"></script><script src="lesson-deck.js?v=20261122-1"></script><script src="lesson-presenter.js?v=20261123-professora1"></script><script src="camera-health.js?v=20261220-1"></script><script src="room.js?v=dueto1"></script><script src="dueto.js?v=1"></script><script src="interface-language.js?v=dueto1"></script>
 </body></html>
