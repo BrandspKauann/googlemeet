@@ -1,4 +1,3 @@
-/* The sharing stage and camera strip occupy the same cell in the meeting grid. */
 #meeting.presenting .room .lesson-workspace #screenStage:not([hidden]){
   grid-area:2 / 2 / 3 / 3;display:flex;flex-direction:column;gap:0;
   width:100%;height:100%;min-width:0;min-height:0;position:relative;
@@ -75,33 +74,38 @@
 #meeting.presenting #screenViewport #screenVideo{background:transparent;object-fit:contain}
 #meeting.presenting #screenViewport #lessonContent{pointer-events:none;position:absolute;transform-origin:center}
 #meeting.presenting #screenViewport #lessonContent .lesson-annotations-surface[data-editing=true]{pointer-events:auto;touch-action:none}
-#meeting.presenting #screenStage #presenterOverlay{
-  bottom:15px;right:14px;width:19%;min-width:76px;max-width:235px;
+/* The two normal columns hold the conversation and the share. Only the
+   visible camera strip creates a third track, including in fullscreen. */
+#meeting.presenting:not(.screen-focused)>.room{
+  --camera-width:clamp(140px,min(15vw,34dvh),290px);
+  --camera-inset:0px;
+  grid-auto-columns:calc(var(--camera-width) + var(--camera-inset));
 }
+#meeting.presenting:not(.screen-focused):not(.filters-open)>.room{--chat-width:clamp(259px,23vw,360px)}
+#meeting.presenting.chat-closed:not(.filters-open,.screen-focused)>.room{--camera-inset:var(--gutter)}
+#meeting.presenting:not(.screen-focused)>.room>:is(.roomhead,.bottom){grid-column:1 / 4}
 #meeting.presenting .room .lesson-workspace #tiles{
-  grid-area:2 / 2 / 3 / 3;place-self:end;position:relative;inset:auto;z-index:3;display:flex;
-  flex-direction:row;align-items:center;justify-content:flex-start;flex-wrap:nowrap;
-  width:max-content;max-width:calc(100% - 28px);height:auto;min-width:0;min-height:0;
-  padding:3px;gap:8px;background:transparent;border-radius:20px;
-  margin:0 12px calc(12px + var(--screen-pen-height,0px)) 0;overflow:auto hidden;scrollbar-width:thin;
-}
-#meeting.presenting .room .lesson-workspace:has(#presenterOverlay:not([hidden])) #tiles{
-  margin-right:calc(clamp(76px,19%,235px) + 20px);max-width:calc(100% - clamp(76px,19%,235px) - 32px);
+  grid-area:2 / 3 / 3 / 4;place-self:stretch;display:flex;flex-flow:column nowrap;
+  justify-content:safe center;align-items:stretch;gap:clamp(8px,1vw,16px);
+  min-height:0;min-width:0;width:auto;height:auto;max-width:none;max-height:none;
+  padding:0;margin:0 0 0 var(--camera-inset);overflow:hidden auto;scrollbar-width:thin;
+  background:transparent;border:0;border-radius:0;
 }
 #meeting.presenting .room .lesson-workspace #tiles .tile{
-  flex:0 0 auto;aspect-ratio:4 / 3;width:clamp(96px,10vw,149px);height:auto;min-height:0;min-width:0;
-  margin:0;padding:0;border:2px solid white;border-radius:18px;box-shadow:0 2px 7px #13112529;outline:none;
+  flex:0 0 auto;aspect-ratio:5 / 4;width:100%;height:auto;min-height:0;min-width:0;
+  max-height:calc(50% - 8px);margin:0;padding:0;border:0;border-radius:clamp(14px,1.35vw,23px);
+  box-shadow:none;outline:none;
 }
-#meeting.presenting .room .lesson-workspace #tiles .tile video{width:100%;height:100%;object-fit:cover}
 #meeting.presenting .room .lesson-workspace #tiles .tile .tilelabel{
-  left:6px;bottom:6px;padding:4px 7px;line-height:1.2;font-size:11px;max-width:calc(100% - 12px);
+  left:9px;bottom:9px;padding:5px 9px;line-height:1.3;font-size:12px;max-width:calc(100% - 18px);
   white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
 }
-#meeting.presenting .room #tiles .tile :is(.avatar,.professor){width:34px;height:34px;font-size:15px;margin:0 auto 9px}
+#meeting.presenting .room #tiles .tile :is(.avatar,.professor){
+  width:clamp(36px,3.9vw,60px);height:clamp(36px,3.9vw,60px);font-size:clamp(17px,1.9vw,27px);margin:0 auto 14px;
+}
 #meeting.presenting .room #tiles .tile :is(.peerstate,#selfName,#selfPlaceholder p,.beautyTag,.video-zoom){display:none}
-#meeting.presenting .room #tiles .tile:is(.presenter-duplicate,.empty),
-#meeting.presenting.screen-focused .room .lesson-workspace #tiles,
-#meeting.presenting.screen-focused #screenStage #presenterOverlay{display:none!important}
+#meeting.presenting .room #tiles .tile.empty,
+#meeting.presenting.screen-focused .room .lesson-workspace #tiles{display:none!important}
 #meeting.presenting #screenStage.screen-annotating>.lesson-annotations-toolbar:not([hidden]){
   display:flex!important;order:4;position:relative;inset:auto;flex:none;
   align-self:center;justify-content:center;align-items:center;gap:4px;
@@ -156,16 +160,32 @@
   #meeting.presenting #sharingOptions>div{right:-120px}
   #meeting.presenting #screenStage .lesson-annotations-toolbar .annotation-colors{border-left:none}
 }
-@media(max-width:800px),(max-height:540px){
-  #meeting.presenting .room .lesson-workspace #tiles{margin-bottom:calc(4px + var(--screen-pen-height,0px));margin-right:4px;gap:4px}
-  #meeting.presenting .room .lesson-workspace #tiles .tile{width:clamp(73px,15vw,100px);border-radius:12px}
-  #meeting.presenting .room .lesson-workspace #tiles .tile .tilelabel{font-size:9px;padding:2px 4px;left:4px;bottom:4px}
-  #meeting.presenting .room #tiles .tile :is(.avatar,.professor){width:23px;height:23px;font-size:12px}
+@media(max-width:800px),(max-height:500px){
+  #meeting.presenting:not(.screen-focused)>.room{
+    --camera-width:clamp(92px,min(17vw,32dvh),150px);
+    --camera-inset:var(--gutter);
+  }
+}
+@media(max-width:1040px),(max-height:540px){
+  #meeting.presenting .room .lesson-workspace #tiles .tile{border-radius:13px}
+  #meeting.presenting .room .lesson-workspace #tiles .tile .tilelabel{font-size:10px;padding:3px 6px;left:5px;bottom:5px;max-width:calc(100% - 10px)}
+  #meeting.presenting .room #tiles .tile :is(.avatar,.professor){width:28px;height:28px;font-size:13px;margin:0 auto 14px}
   #meeting.presenting #screenStage #shareAudioStatus{font-size:10px;line-height:1.2;padding-bottom:4px}
-  #meeting.presenting #screenStage #presenterOverlay{bottom:6px;right:6px}
-  #meeting.presenting #presenterOverlay .presenter-caption{
-    font-size:9px;line-height:1.2;white-space:nowrap;max-width:calc(100% - 8px);padding:2px 4px;
-    box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;bottom:3px;left:50%
+}
+/* Reserve a separate row on narrow phones so the material keeps its width. */
+@media(max-width:640px) and (orientation:portrait){
+  #meeting.presenting:not(.screen-focused)>.room{
+    grid-template-rows:auto minmax(0,1fr) clamp(72px,min(32vw,15dvh),144px) auto;
+  }
+  #meeting.presenting:not(.screen-focused)>.room>:is(.roomhead,.bottom){grid-column:1 / 3}
+  #meeting.presenting:not(.screen-focused)>.room>.bottom{grid-row:4}
+  #meeting.presenting:not(.screen-focused) .room .caption{grid-row:2 / 4}
+  #meeting.presenting .room .lesson-workspace #tiles{
+    grid-area:3 / 2 / 4 / 3;flex-direction:row;justify-content:safe flex-end;
+    margin:0;overflow:auto hidden;
+  }
+  #meeting.presenting .room .lesson-workspace #tiles .tile{
+    height:100%;width:auto;max-height:none;max-width:calc(50% - 4px);aspect-ratio:3 / 2;
   }
 }
 @media(max-height:500px){
@@ -175,5 +195,4 @@
   #meeting.presenting #screenStage .lesson-annotations-toolbar button{height:30px;width:30px}
   #meeting.presenting #screenStage .lesson-annotations-toolbar select{height:28px}
   #meeting.presenting #screenStage #screenViewport{border-radius:13px}
-  #meeting.presenting .room .lesson-workspace #tiles .tile{width:70px}
 }

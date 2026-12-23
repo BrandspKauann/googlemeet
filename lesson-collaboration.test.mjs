@@ -51,7 +51,6 @@ function network() {
   function client(id = 'teacher1') {
     const member = id === teacher.id ? teacher : {id, role: 'student', status: 'accepted', name: id}; members.set(id, member);
     const h = surface();
-    h.window.presenterCamera = {attach() { return {stop() {}}; }};
     let controller;
     h.window.lessonDeck = {create(options) { return controller = {index: 0, async load() { options.onPage({index: 0, count: 2}); return true; }, async next() { this.index++; options.onPage({index: this.index, count: 2}); }, async previous() { this.index--; options.onPage({index: this.index, count: 2}); }, close() {}}; }};
     const context = {document: h.document, window: h.window, crypto: {randomUUID}, ResizeObserver: class {observe() {} disconnect() {}}, setTimeout, clearTimeout, console};
@@ -72,6 +71,35 @@ function network() {
   function close() { for (const client of clients.values()) client.api.destroy(); queue.length = 0; }
   return {client, pump, close, sent, queue, teacher, members};
 }
+
+test('teacher and student shares keep cameras outside the zoomable screen, even with a legacy state packet', () => {
+  const n = network(), t = n.client(), s = n.client('student1');
+  const screen = t.state.localScreen, camera = {getVideoTracks: () => [{readyState: 'live'}]};
+  for (const presenter of [t, s]) {
+    for (const client of [t, s]) {
+      Object.assign(client.state, {presenter: presenter.member, presenting: true, teacherPresenting: presenter === t, localScreen: client === presenter ? screen : null, camera});
+      client.sync();
+    }
+    t.api.peerReady(s.member); n.pump();
+    const state = t.sent.findLast(event => event.packet.type === 'state').packet;
+    assert.equal(state.enabled, false);
+    assert.equal(state.presenterId, presenter.member.id);
+    assert.equal(s.api.receive(t.member, {...state, enabled: true}), true);
+    for (const client of [t, s]) {
+      for (const id of ['lessonCamera', 'lessonCameraLabel', 'presenterOverlay', 'presenterCanvas']) assert.equal(client.ids.has(id), false);
+      const viewport = client.ids.get('screenViewport');
+      assert.deepEqual(viewport.children.map(child => child.id), ['screenVideo', 'lessonContent']);
+      viewport.fire('screenviewchange', {detail: {x: 25, y: -20, scale: 2}});
+      assert.equal(client.ids.get('lessonContent').style.transform, 'translate(25px,-20px) scale(2)');
+    }
+    s.draw(); n.pump();
+    assert.equal(t.objects().length, 1);
+    assert.deepEqual(t.objects(), s.objects());
+    t.permission(false); n.pump(); assert.equal(s.toolbar().hidden, true);
+    t.permission(true); n.pump(); assert.equal(s.toolbar().hidden, false);
+  }
+  n.close();
+});
 
 test('student proposals pass through teacher and reach teacher, author and late join without duplicating points', () => {
   const n = network(), t = n.client(), s = n.client('student1'); n.pump();

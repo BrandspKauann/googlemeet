@@ -164,7 +164,7 @@
   #meeting #beautyDialog input[type=range]{grid-column:2;grid-row:1;height:24px}
   #meeting #beautyDialog output{grid-column:3;font-size:11px}
 }
-@media(max-width:800px){
+@media(max-width:800px),(max-height:500px){
   #meeting #beautyDialog:not([hidden]){
     grid-area:auto;position:fixed;inset:10px auto 10px 10px;z-index:130;
     width:min(375px,calc(100% - 20px));height:auto;max-height:calc(100dvh - 20px);

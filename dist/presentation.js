@@ -21,7 +21,18 @@
   function applyPreferences(){caption.style.setProperty('--caption-font',size.value+'px');for(const role of ['teacher','student']){const l=lane(role);l.original.hidden=!l.original.textContent}try{localStorage.setItem('captionSize',size.value);localStorage.setItem('showOriginal',String(originalToggle.checked))}catch{}updateFloating()}
   size.onchange=applyPreferences;originalToggle.onchange=applyPreferences;
   el('expandCaption').onclick=()=>{const expanded=caption.classList.toggle('caption-expanded');el('expandCaption').setAttribute('aria-pressed',String(expanded));el('expandCaption').textContent=expanded?'Menos texto':'Mais texto'};
-  function syncLayout(){const sharing=!el('screenStage').hidden;meeting.classList.toggle('presenting',sharing);if(sharing&&!wasSharing){panel(false);details.open=false}if(!sharing){meeting.classList.remove('screen-focused');el('focusScreen').setAttribute('aria-pressed','false');el('focusScreen').textContent='Expandir tela'}wasSharing=sharing}
+  function syncLayout(){
+    const sharing=!el('screenStage').hidden;
+    meeting.classList.toggle('presenting',sharing);
+    if(sharing&&!wasSharing){panel(false);details.open=false}
+    if(!sharing){
+      meeting.classList.remove('screen-focused');
+      el('focusScreen').setAttribute('aria-pressed','false');
+      el('focusScreen').textContent='Expandir tela';
+      if(wasSharing&&document.fullscreenElement===meeting)document.exitFullscreen().catch(()=>{});
+    }
+    wasSharing=sharing;
+  }
   new MutationObserver(syncLayout).observe(el('screenStage'),{attributes:true,attributeFilter:['hidden']});syncLayout();
   el('focusScreen').onclick=()=>{const focused=meeting.classList.toggle('screen-focused');el('focusScreen').setAttribute('aria-pressed',String(focused));el('focusScreen').textContent=focused?'Mostrar câmeras':'Expandir tela';if(focused)panel(false)};
   el('screenFullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else{panel(false);await meeting.requestFullscreen()}}catch{el('captionPhase').textContent='Tela cheia indisponível neste navegador.'}};
