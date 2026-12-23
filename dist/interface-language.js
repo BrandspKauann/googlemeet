@@ -1,5 +1,6 @@
 (() => {
   const dictionary={
+    'Ensine chinês ao mundo.':'用中文，教世界。','Acesso do professor':'教师登录','Entrar':'登录','Voltar ao login':'返回登录',
     'Escolher câmera':'选择摄像头','Áudio e vídeo':'音频和视频','Fechar ajustes':'关闭设置','Escolha a câmera e o microfone que você quer usar nesta aula.':'选择本节课使用的摄像头和麦克风。','Câmera':'摄像头','Qualidade da câmera':'摄像头画质','HD · automático':'高清 · 自动','Full HD · mais detalhes':'全高清 · 更多细节','Microfone':'麦克风','Saída de áudio':'音频输出','Padrão do sistema':'系统默认','Dispositivo salvo indisponível':'已保存的设备不可用','Atualizar dispositivos':'刷新设备','Os nomes aparecem depois de permitir a câmera ou o microfone.':'允许摄像头或麦克风后，即可显示设备名称。','Aplicando sua escolha…':'正在应用选择…','Dispositivo atualizado.':'设备已更新。','Escolha salva. Ligue o dispositivo para usar.':'选择已保存，打开设备即可使用。','HD e Full HD dependem da câmera e do dispositivo.':'高清和全高清取决于摄像头与设备。',
     'Mensagem digitada · original preservado':'文字消息 · 已保留原文','Pequena':'小','Compacta':'紧凑','Permitir anotações do aluno':'允许学生批注','O aluno pode desenhar e apagar as próprias anotações.':'学生可以绘画并删除自己的批注。','Anotações do aluno desativadas.':'已关闭学生批注。','Resumo e tarefas':'课堂总结和作业','Rascunho da professora — revise antes de enviar.':'老师的草稿，请检查后发送。','Resumo da aula e tarefas para a próxima aula…':'课堂总结和下次课的作业…','Usar modelo':'使用模板','Enviar tarefa':'发送作业','Escreva o resumo ou a tarefa antes de enviar.':'请先填写课堂总结或作业。','Enviando para a conversa da aula…':'正在发送到课堂对话…','Incluído na conversa. Confira o estado de salvamento da aula.':'已添加到课堂对话，请查看保存状态。',
     'Tradução ligada':'翻译已开启','Tradução desligada':'翻译已关闭','Desligar transcrição e tradução pagas nesta sala':'关闭本课堂的付费转写和翻译','Ativar transcrição e tradução nesta sala':'开启本课堂的转写和翻译','A professora desligou a transcrição e a tradução. O microfone continua disponível para conversar.':'老师已关闭转写和翻译，麦克风仍可用于通话。','Microfone ligado. Transcrição e tradução desligadas pela professora.':'麦克风已开启，老师已关闭转写和翻译。','Tradução desligada pela professora.':'老师已关闭翻译。','Consumo da tradução':'翻译用量与费用','O valor aparece após a conclusão das sessões de voz.':'语音会话结束后可查看费用。','Atualizar consumo':'刷新费用','Valores em dólar, informados pela Soniox para sessões finalizadas desta sala. Sessões em andamento ainda não entram no total. Silêncio com o serviço conectado pode ser cobrado.':'费用以美元计，由 Soniox 提供，仅包含本课堂已结束的语音会话。进行中的会话尚未计入总额，连接时的静音也可能产生费用。','Ligue o microfone para transcrever e traduzir.':'打开麦克风即可转写和翻译。',
@@ -33,7 +34,7 @@
     '✓ Tela compartilhada':'✓ 屏幕共享','✓ Legendas nos dois sentidos':'✓ 双向翻译字幕','✓ Transcrição ao final':'✓ 课后文字记录',
     'SEU ESPAÇO PARA ENSINAR':'您的教学空间','Vamos começar?':'开始上课吧？','Entre com sua conta para abrir uma aula.':'登录账号，创建课堂。',
     'Seu nome':'您的姓名','· para criar conta':'· 注册时填写','Como você se chama?':'请输入您的姓名','E-mail':'邮箱','Senha':'密码','Sua senha':'请输入密码',
-    'Mostrar senha':'显示密码','Ocultar senha':'隐藏密码','Entrar →':'登录 →','Criar conta':'注册账号','Seu nome nesta aula':'本堂课显示的姓名',
+    'Mostrar senha':'显示密码','Ocultar senha':'隐藏密码','Entrar →':'登录 →','Criar conta':'创建账号','Seu nome nesta aula':'本堂课显示的姓名',
     'Título da aula':'课程名称','Idiomas da aula':'课堂语言','Você configura. O aluno só precisa entrar.':'由您设置，学生只需加入。',
     'Idioma da professora':'老师使用的语言','Traduzir para / idioma do aluno':'翻译为／学生使用的语言',"ไทย — Tailandês":"泰语","Русский — Russo":"俄语","日本語 — Japonês":"日语","Français — Francês":"法语","한국어 — Coreano":"韩语","粵語 — Cantonês (API: chinês)":"粤语（API：中文）","Cantonês usa o reconhecimento chinês da Soniox; a escrita devolvida pode ser chinês padrão.":"粤语使用 Soniox 的中文识别，返回的文字可能为标准中文。",'Caracteres chineses':'中文字体','Automático':'自动','Simplificado · 简体':'简体','Tradicional · 繁體':'繁體','Português':'葡萄牙语','English':'英语','Español':'西班牙语','中文 — Mandarim':'中文（普通话）',
     'As respostas do aluno voltam traduzidas para o seu idioma.':'学生的回答会翻译成您的语言。','Criar sala →':'创建课堂 →',
@@ -84,7 +85,8 @@
     'E-mail ou senha incorretos.':'邮箱或密码错误。','Esta aula já foi encerrada.':'这堂课已经结束。','Permita o acesso nas configurações do navegador.':'请在浏览器设置中允许访问。','Dispositivo não encontrado.':'未找到设备。','Dispositivo ocupado. Feche outros aplicativos que estejam usando-o.':'设备被占用，请关闭正在使用它的其他应用。',
     'Falha na conexão.':'连接失败。','Falha interna do servidor.':'服务器内部错误。','Há falas que ainda não foram salvas. Aguarde a conexão ou baixe a transcrição antes de encerrar.':'仍有发言尚未保存。请等待连接恢复，或在结束前下载记录。'
   };
-  let language='pt';try{language=localStorage.getItem('aulaInterfaceLanguage')==='zh'?'zh':'pt';}catch{}
+  let language=new URLSearchParams(location.search).has('room')?'pt':'zh';
+  try{const saved=localStorage.getItem('aulaInterfaceLanguage');if(['pt','zh'].includes(saved))language=saved;}catch{}
   const originals=new WeakMap(),attributes=new WeakMap();
   // Classroom content and participant identities are never interface strings.
   const protectedContent='script,style,svg,textarea,[data-user-content=true],.conversation-author strong,#transcript,#caption[data-user-content],#studentCaption[data-user-content],#original,#studentOriginal,#captionSpeaker,#studentCaptionSpeaker,#selfName,#selfLabel,#selfInitial,#meetingTitle,#joinTitle,#sessionTitle[data-user-content],.tilelabel,.bubble-name,.bubble-avatar,.avatar,#interfaceLanguage,#meetingInterfaceLanguage';
@@ -119,12 +121,15 @@
     attributes.set(element,saved);
   }
   const titleInput=document.getElementById('roomTitle');let customTitle=false;titleInput.addEventListener('input',()=>{customTitle=true;});
-  const button=document.createElement('button');button.type='button';button.id='interfaceLanguage';document.querySelector('.app-header').append(button);
+  const button=document.createElement('select');
+  button.add(new Option('简体中文','zh'));button.add(new Option('Português','pt'));button.id='interfaceLanguage';document.querySelector('.app-header').append(button);
   const meetingButton=document.createElement('button');meetingButton.type='button';meetingButton.id='meetingInterfaceLanguage';document.querySelector('.room-actions').prepend(meetingButton);
   const observer=new MutationObserver(records=>{observer.disconnect();for(const record of records){if(record.type==='characterData')updateText(record.target);else if(record.type==='attributes')updateAttributes(record.target);else for(const node of record.addedNodes)walk(node);}observe();});
   function walk(root){if(root.nodeType===3){updateText(root);return;}if(root.nodeType!==1&&root.nodeType!==9)return;if(root.nodeType===1){if(root.closest(protectedContent))return;updateAttributes(root);}const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);while(walker.nextNode()){const node=walker.currentNode;if(node.nodeType===3)updateText(node);else if(!node.closest(protectedContent))updateAttributes(node);}}
   function observe(){observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['placeholder','aria-label','title']});}
-  function apply(){observer.disconnect();document.documentElement.lang=language==='zh'?'zh-CN':'pt-BR';if(!customTitle&&['Minha aula','我的课堂'].includes(titleInput.value))titleInput.value=language==='zh'?'我的课堂':'Minha aula';walk(document.documentElement);for(const control of [button,meetingButton]){control.textContent=language==='zh'?'Português':'中文';control.setAttribute('aria-label',language==='zh'?'切换到葡萄牙语':'Mudar interface para chinês simplificado');control.title=language==='zh'?'Português':'中文（简体）';}observe();}
-  meetingButton.onclick=button.onclick=()=>{language=language==='zh'?'pt':'zh';try{localStorage.setItem('aulaInterfaceLanguage',language);}catch{}apply();};
+  function apply(){observer.disconnect();document.documentElement.lang=language==='zh'?'zh-CN':'pt-BR';if(!customTitle&&['Minha aula','我的课堂'].includes(titleInput.value))titleInput.value=language==='zh'?'我的课堂':'Minha aula';walk(document.documentElement);button.value=language;button.setAttribute('aria-label',language==='zh'?'界面语言':'Idioma da interface');for(const control of [meetingButton]){control.textContent=language==='zh'?'Português':'中文';control.setAttribute('aria-label',language==='zh'?'切换到葡萄牙语':'Mudar interface para chinês simplificado');control.title=language==='zh'?'Português':'中文（简体）';}observe();}
+  function setLanguage(next){language=next;try{localStorage.setItem('aulaInterfaceLanguage',language);}catch{}apply();};
+  button.onchange=()=>setLanguage(button.value);
+  meetingButton.onclick=()=>setLanguage(language==='zh'?'pt':'zh');
   window.interfaceLanguage={get:()=>language};apply();
 })();

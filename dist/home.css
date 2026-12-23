@@ -1,0 +1,77 @@
+/* Teacher access and invitation. Keep classroom sizing independent. */
+body:not(.in-meeting) {
+  --bar:clamp(68px,5.62vw,96px);
+  --navy:#07154f;
+  --royal:#0048f2;
+  background:white;
+}
+body:not(.in-meeting) .app-header {
+  height:var(--bar);padding:0 1.7vw 0 2.8vw;background:white;gap:10px;
+}
+.app-header :is(.session,.tag){display:none}
+body:not(.in-meeting) .brand {
+  font:700 clamp(24px,2.53vw,44px) Arial,sans-serif;letter-spacing:-.065em;color:var(--navy);
+}
+.app-header .brand .thin{font-weight:700;color:#0754ff;margin-left:.13em}
+.app-header .brand-mark{width:1.4em;height:1.4em;margin-right:.35em;border-radius:31%;background:#095aff}
+.app-header .brand-mark svg{width:70%;height:70%;stroke-width:1.6}
+.app-header #interfaceLanguage{
+  width:auto;margin:0;padding:.52em 2em .52em 1em;appearance:none;
+  background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10'%3E%3Cpath d='M2 2L8 8L14 2' fill='none' stroke='%2307154f' stroke-width='3'/%3E%3C/svg%3E") no-repeat right .9em center;
+  background-size:.7em;border:1.5px solid #d7def0;color:#07154f;border-radius:99px;
+  font-size:clamp(14px,1.35vw,23px);font-weight:700;cursor:pointer;
+}
+#lobby {
+  width:100%;max-width:none;margin:0;padding:0;gap:0;align-items:center;
+  grid-template-columns:minmax(0,1fr) max(360px,34.9%);
+  min-height:calc(100svh - var(--bar));color:var(--navy);
+  font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",Arial,sans-serif;font-synthesis:weight;
+}
+.world{
+  align-self:stretch;display:grid;place-items:center;overflow:hidden;position:relative;
+  background:linear-gradient(135deg,#d7edff,#c6e7ff);
+}
+.world svg{position:absolute;width:100%;height:100%;overflow:hidden}
+#lobby .lobbycard{
+  width:100%;max-width:645px;justify-self:center;padding:26px 5% 26px 7%;
+  border:none;border-radius:0;box-shadow:none;min-width:0;
+}
+#lobby .lobbycard::before{display:none}
+#authForm{--u:clamp(16px,min(1.76vw,2.82svh),32px);font-size:var(--u)}
+#authForm h1,#accessTitle{margin:0;color:var(--navy);font-weight:800;line-height:1.2}
+#authForm h1{font-size:2em;letter-spacing:-.04em;margin-bottom:1.16em;text-wrap:balance}
+:lang(zh) #authForm h1{font-size:2.16em;letter-spacing:-.005em;white-space:nowrap;margin-bottom:1.32em}
+#accessTitle{font-size:1.47em;margin-bottom:.7em;letter-spacing:-.035em}
+:lang(zh) #accessTitle{font-size:1.68em;letter-spacing:.01em}
+.access-field{position:relative;margin:0 0 .84em}
+.access-field>svg{position:absolute;width:1.32em;left:.88em;top:50%;transform:translateY(-50%);stroke:#646873;stroke-width:2.2;fill:none;pointer-events:none}
+#authForm input{
+  margin:0;height:2.8em;padding:0 .6em 0 3em;min-height:48px;font-size:inherit;font-weight:600;
+  background:transparent;border:2px solid #bdc4e4;border-radius:.65em;
+}
+#authForm input::placeholder{color:#61646c;opacity:1}
+#authForm input:focus{border-color:var(--royal)}
+#authForm #password{padding-right:2.5em}
+#togglePassword{top:50%;transform:translateY(-50%);right:6px;height:40px;border-radius:50%}
+#accessSubmit,#accessSwitch{display:block;width:100%;font-weight:700;line-height:1.2;padding:0;border:0}
+#accessSubmit{margin:1.3em 0 .52em;font-size:1.38em;background:var(--royal);height:2.2em;min-height:50px;border-radius:.68em;box-shadow:none}
+#accessSubmit:hover{background:#003bd2}
+#accessSwitch{font-size:1.15em;color:var(--royal);background:none;box-shadow:none;min-height:1.9em}
+#accessSwitch:hover{text-decoration:underline}
+#lobby #lobbyStatus:not(:empty){font-size:15px;color:#ac2538;overflow-wrap:anywhere}
+#lobby .lobbycard>a{display:block;text-align:center;margin-top:12px;font-size:13px}
+@media(max-width:760px){
+  body:not(.in-meeting) .app-header{padding:0 4%}
+  #lobby{display:flex;flex-direction:column;justify-content:flex-start}
+  .world{height:clamp(190px,35svh,350px)}
+  #lobby .lobbycard{padding:24px 6%;max-width:480px}
+  #authForm{--u:17px}
+  #authForm h1,:lang(zh) #authForm h1{font-size:1.68em;margin-bottom:.7em}
+  #accessTitle,:lang(zh) #accessTitle{font-size:1.28em}
+  #accessSubmit{margin-top:.88em}
+  #lobby:has(#createForm:not([hidden])) .world{display:none}
+}
+@media(max-width:380px){
+  body:not(.in-meeting) .brand{font-size:20px}
+  .app-header #interfaceLanguage{font-size:13px}
+}
