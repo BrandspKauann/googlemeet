@@ -60,3 +60,24 @@ test('speech punctuation preserves raw words, typed text and retry deduplication
   responseText='Eu não disse isso.';assert.equal((await request(url,{text:'olá tudo bem'},headers)).data.text,'olá tudo bem');
  }finally{await new Promise(r=>app.close(r));await new Promise(r=>backend.close(r));fs.rmSync(dir,{recursive:true,force:true})}
 });
+
+test('local server serves the styles and scripts referenced by the meeting shell',async t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'aula-assets-'));
+ const server=createApp(directory);
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(async()=>{
+  await new Promise(resolve=>server.close(resolve));
+  fs.rmSync(directory,{recursive:true,force:true});
+ });
+ const base='http://127.0.0.1:'+server.address().port+'/';
+ const html=await (await fetch(base)).text();
+ const assets=Array.from(html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g),m=>new URL(m[1],base))
+  .filter(url=>url.origin===new URL(base).origin);
+ assert.ok(assets.some(url=>url.pathname==='/essential-room.js'));
+ for(const url of assets){
+  const response=await fetch(url);
+  assert.equal(response.status,200,url.pathname);
+  assert.match(response.headers.get('content-type'),url.pathname.endsWith('.css')?/text\/css/:/javascript/,url.pathname);
+  assert.ok((await response.arrayBuffer()).byteLength>0,url.pathname);
+ }
+});

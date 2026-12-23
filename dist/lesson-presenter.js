@@ -5,23 +5,36 @@
   bar.innerHTML = '<button type="button" id="lessonImport">Abrir apresentação</button><input id="lessonFile" type="file" accept=".pptx,.pdf,.png,.jpg,.jpeg,.webp" multiple hidden><div id="lessonSlides" hidden><button type="button" id="lessonPrevious" aria-label="Slide anterior">←</button><output id="lessonPage">1 / 1</output><button type="button" id="lessonNext" aria-label="Próximo slide">→</button></div><label class="presenter-toggle" id="lessonCameraLabel"><input id="lessonCamera" type="checkbox" checked>Câmera na apresentação</label><label class="presenter-toggle" id="lessonStudentNotesLabel"><input id="lessonStudentNotes" type="checkbox" checked>Permitir anotações do aluno</label><span id="lessonStatus" role="status"></span>';
   const openButton = document.createElement('button'); openButton.id = 'openLessonDeck'; openButton.type = 'button'; openButton.textContent = 'Apresentação'; openButton.hidden = true;
   document.querySelector('.room-actions').prepend(openButton); stage.querySelector('.screenhead').after(bar);
-  stage.querySelector('.screen-actions')?.prepend(el('lessonCameraLabel'));
+  const drawToggle = el('essentialDraw'), actions = stage.querySelector('.screen-actions');
+  const settings = document.createElement('details');
+  settings.id = 'sharingOptions'; settings.hidden = true;
+  const summary = document.createElement('summary');
+  summary.textContent = '•••'; summary.title = 'Opções de compartilhamento';
+  summary.setAttribute('aria-label', summary.title);
+  const options = document.createElement('div');
+  options.append(el('lessonCameraLabel'), el('lessonStudentNotesLabel'));
+  settings.append(summary, options);
+  actions?.prepend(settings);
+  const zoom = el('screenZoom');
+  if (zoom && actions) actions.before(zoom);
   const content = document.createElement('div'); content.id = 'lessonContent'; viewport.append(content);
   const camera = document.createElement('div'); camera.id = 'presenterOverlay'; camera.hidden = true;
   const foreground = document.createElement('canvas'); foreground.id = 'presenterCanvas'; foreground.setAttribute('aria-label', 'Câmera de quem apresenta');
-  const badge = document.createElement('span'); badge.className = 'presenter-caption'; camera.append(foreground, badge); content.append(camera);
+  const badge = document.createElement('span'); badge.className = 'presenter-caption'; camera.append(foreground, badge); viewport.append(camera);
   const sourceCanvas = document.createElement('canvas'); sourceCanvas.id = 'lessonSource'; sourceCanvas.hidden = true; document.body.append(sourceCanvas);
   let hooks, current, controller, cutout, cameraTrack, cameraMirror, session = '', page = '', enabled = true, allowStudents = true, localSource = null, deckActive = false, loading = false, disposed = false;
   let view = {scale: 1, x: 0, y: 0}, epoch = '', revision = 0;
   let remoteSession = '', remotePage = '', remoteEpoch = '', remoteEnabled = true, remoteAllowStudents = false, remoteReady = false, lastRevision = 0, proposalSequence = 0, pendingSnapshot = null, snapshotTimer;
   const proposals = new Map(), resyncAt = new Map();
   const status = message => { el('lessonStatus').textContent = message || ''; };
+  const reportError = message => { status(message); if (el('mediaStatus')) el('mediaStatus').textContent = message; };
   const isTeacher = () => current?.you?.role === 'teacher';
-  const active = () => !!current?.teacherPresenting && current.you?.status === 'accepted' && !current.ended && !disposed;
-  const canAnnotate = () => active() && (isTeacher() || remoteReady && remoteAllowStudents && !!remoteSession && page === remotePage);
+  const active = () => !!(current?.presenting ?? current?.teacherPresenting) && current.you?.status === 'accepted' && !current.ended && !disposed;
+  let remotePresenter = '', drawingOpen = false;
+  const canAnnotate = () => active() && (isTeacher() || remoteReady && remoteAllowStudents && !!remoteSession && page === remotePage && (!remotePresenter || remotePresenter === current.presenter?.id));
   const validMember = member => member && member.status === 'accepted' && /^[a-zA-Z0-9_.:-]{1,64}$/.test(member.id);
   function send(packet, target) { return hooks?.send({v: 1, ...packet}, target); }
-  function metadata() { return {session, page, epoch, revision, enabled, allowStudents, active: !!current?.teacherPresenting}; }
+  function metadata() { return {session, page, epoch, revision, enabled, allowStudents, active: active(), presenterId:current?.presenter?.id}; }
   function announce(target) { if (session) return send({type: 'state', ...metadata()}, target); }
   function advanceEpoch() { epoch = crypto.randomUUID(); proposals.clear(); resyncAt.clear(); }
   function broadcast(data, author) { revision++; return send({type: 'annotation', session, page, epoch, revision, author, data}); }
@@ -32,9 +45,36 @@
       if (!canAnnotate()) return false;
       if (isTeacher()) return broadcast(data, current.you.id);
       return send({type: 'proposal', session: remoteSession, page: remotePage, epoch: remoteEpoch, proposal: ++proposalSequence, data}, current.teacher.id);
-    }, onStatus: status
+    }, onStatus: reportError
   });
   bar.after(notes.toolbar);
+  function showTools(open) {
+    if (!drawToggle) return;
+    const next = open && canAnnotate() && !stage.hidden;
+    drawingOpen = next;
+    stage.classList.toggle('screen-annotating', next);
+    drawToggle.setAttribute('aria-pressed', String(next));
+    const label = next ? 'Ocultar canetas' : 'Desenhar';
+    drawToggle.setAttribute('aria-label',label);
+    drawToggle.title = label;
+    const span = drawToggle.querySelector('span');
+    if (span) span.textContent = label;
+    notes.selectTool(next ? 'pen' : '');
+    settings.open = false;
+  }
+  const dismissOptions = event => { if (settings.open && !settings.contains(event.target)) settings.open = false; };
+  const escape = event => {
+    if (event.key !== 'Escape') return;
+    if (settings.open) settings.open = false;
+    else if (drawingOpen) showTools(false);
+  };
+  if (drawToggle) {
+    drawToggle.onclick = () => showTools(!drawingOpen);
+    drawToggle.setAttribute('aria-controls','screenPens');
+    notes.toolbar.id = 'screenPens';
+    document.addEventListener('pointerdown',dismissOptions);
+    document.addEventListener('keydown',escape);
+  }
   function setPage(next) {
     if (page === next) return false;
     // Finish the old-page stroke before changing the envelope.
@@ -44,10 +84,18 @@
   }
   function permissionUI() {
     const teacher = isTeacher(), presenting = active();
+    settings.hidden = !teacher || !presenting || stage.hidden;
+    if (settings.hidden) settings.open = false;
     el('lessonImport').hidden = !teacher; el('lessonCameraLabel').hidden = !teacher || !current?.teacherPresenting;
     el('lessonStudentNotesLabel').hidden = !teacher; el('lessonStudentNotes').checked = allowStudents;
     el('lessonSlides').hidden = !teacher || !deckActive; bar.hidden = stage.hidden || !presenting;
-    notes.refreshPermission(); notes.toolbar.hidden = !canAnnotate(); notes.surface.style.display = current?.teacherPresenting ? '' : 'none';
+    notes.refreshPermission(); notes.toolbar.hidden = !canAnnotate();
+    const matches = !remotePresenter || remotePresenter === current?.presenter?.id;
+    notes.surface.style.display = presenting && (teacher || remoteSession && matches) ? '' : 'none';
+    if (drawToggle) {
+      drawToggle.hidden = stage.hidden || !canAnnotate();
+      if (drawToggle.hidden && drawingOpen) showTools(false);
+    }
     if (!teacher) status(!remoteReady ? 'Sincronizando anotações…' : remoteAllowStudents ? 'Você pode desenhar e apagar suas próprias anotações.' : 'A professora desativou as anotações do aluno.');
     taskPanel.hidden = !teacher || current?.you?.status !== 'accepted' || current?.ended;
   }
@@ -75,13 +123,15 @@
   function sync(value) {
     if (disposed) return; current = value;
     const teacher = isTeacher(), canTeach = teacher && value.you.status === 'accepted' && !value.ended;
-    openButton.hidden = !canTeach; openButton.disabled = loading; el('lessonCamera').checked = enabled;
-    const source = value.localScreen?.getVideoTracks()[0];
-    if (teacher && value.teacherPresenting && source && source !== localSource) {
+    openButton.hidden = true; openButton.disabled = loading; el('lessonCamera').checked = enabled;
+    // The teacher remains authoritative even when a student shares their screen.
+    const source = value.localScreen?.getVideoTracks()[0] || value.presenter?.id;
+    if (canTeach && active() && source && source !== localSource) {
+      if (drawingOpen) showTools(false);
       if (session) notes.setPage('inactive');
       localSource = source; session = crypto.randomUUID(); revision = 0;
       setPage(session + ':' + (deckActive ? 'slide-' + (controller?.index || 0) : 'screen')); snapshot();
-    } else if (teacher && !value.teacherPresenting && localSource) {
+    } else if (teacher && !active() && localSource) {
       announce(); notes.setPage('inactive'); localSource = null; session = ''; page = ''; advanceEpoch();
     }
     if (!teacher && remotePage && page !== remotePage) setPage(remotePage);
@@ -150,6 +200,7 @@
       const changed = packet.session !== remoteSession || packet.page !== remotePage || packet.epoch !== remoteEpoch;
       if (changed || !packet.active) { remoteReady = false; pendingSnapshot = null; clearTimeout(snapshotTimer); proposalSequence = 0; }
       remoteSession = packet.active ? packet.session : ''; remotePage = packet.active ? packet.page : ''; remoteEpoch = packet.active ? packet.epoch : '';
+      remotePresenter = packet.active && typeof packet.presenterId === 'string' ? packet.presenterId : '';
       remoteEnabled = packet.enabled; remoteAllowStudents = packet.allowStudents;
       if (remotePage) setPage(remotePage); else { notes.setPage('inactive'); page = ''; }
       permissionUI(); syncCamera(); return true;
@@ -208,12 +259,18 @@
     finally { taskSend.disabled = false; }
   };
   function stopDeck() { if (!deckActive) return; deckActive = false; controller?.close(); el('lessonSlides').hidden = true; }
+  const room = stage.closest?.('.room');
   const observer = new ResizeObserver(layout); observer.observe(viewport);
+  const toolbarSize = new ResizeObserver(() => {
+    if (room) room.style.setProperty('--screen-pen-height', notes.toolbar.offsetHeight ? (notes.toolbar.offsetHeight + 12) + 'px' : '0px');
+  });
+  toolbarSize.observe(notes.toolbar);
   const viewChanged = event => { view = event.detail; layout(); };
   video.addEventListener('loadedmetadata', layout); video.addEventListener('resize', layout); viewport.addEventListener('screenviewchange', viewChanged);
   function destroy() {
     if (disposed) return; disposed = true; clearTimeout(snapshotTimer); pendingSnapshot = null; resetCamera(); notes.destroy(); controller?.close();
-    observer.disconnect(); video.removeEventListener('loadedmetadata', layout); video.removeEventListener('resize', layout); viewport.removeEventListener('screenviewchange', viewChanged);
+    if (drawToggle) { drawToggle.hidden = true; drawToggle.onclick = null; document.removeEventListener('pointerdown',dismissOptions); document.removeEventListener('keydown',escape); }
+    toolbarSize.disconnect(); observer.disconnect(); video.removeEventListener('loadedmetadata', layout); video.removeEventListener('resize', layout); viewport.removeEventListener('screenviewchange', viewChanged);
     proposals.clear(); resyncAt.clear(); taskDraft.value = ''; taskPanel.hidden = true; openButton.disabled = true; bar.hidden = true;
   }
   window.lessonPresenter = {configure(value) { hooks = value; }, sync, receive, peerReady, stopDeck, destroy};

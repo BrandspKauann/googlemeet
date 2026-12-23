@@ -1,0 +1,176 @@
+/* Dueto Essencial – controles ao lado do vídeo, sem remontar a chamada. */
+#meeting.filters-open .room .caption{display:none}
+#meeting #beautyDialog[hidden],#meeting #beautyDialog [hidden],#meeting #beautyPresetTag[hidden],
+#meeting #beautyOriginal[hidden],#meeting #backgroundBlurStatus[hidden]{display:none!important}
+#meeting #beautyDialog {
+  --fx-accent:#604af2;
+  --fx-tint:#eeebff;
+  --fx-border:#e8e7f0;
+  --fx-ink:#1b1936;
+  --fx-muted:#67677f;
+  grid-area:2 / 1 / 3 / 2;
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  align-self:stretch;
+  gap:13px;
+  width:auto;
+  height:auto;
+  max-width:none;
+  max-height:none;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  padding:clamp(14px,1.4vw,22px);
+  margin:0;
+  border:none;
+  border-radius:28px;
+  box-shadow:0 5px 22px #39365b08,0 1px 2px #24214c09;
+  color:var(--fx-ink);
+  background:white;
+  font:500 14px/1.35 Onest,"Microsoft YaHei","PingFang SC",sans-serif;
+  container-type:inline-size
+}
+#meeting #beautyDialog button {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  width:auto;min-width:0;min-height:0;height:auto;
+  margin:0;padding:0;background:none;color:inherit;border:0;box-shadow:none;
+  font:inherit;cursor:pointer;white-space:nowrap;letter-spacing:0
+}
+#meeting #beautyDialog button:hover{box-shadow:inset 0 0 0 1000px #7376ad11}
+#meeting #beautyDialog :is(button,input):disabled{opacity:.55;cursor:not-allowed}
+#meeting #beautyDialog :is(button,input):focus-visible,#meeting #beautyPresetTag:focus-visible{outline:3px solid #d49028;outline-offset:2px}
+#meeting #beautyDialog svg,#meeting #beautyPresetTag svg{display:block;flex:none}
+#beautyDialog :is(.filter-heading,.filter-heading-line,.filter-presets,.filter-actions){display:flex;align-items:center;flex:none;margin:0;padding:0;gap:8px}
+#meeting #beautyDialog .filter-heading>svg{color:var(--fx-accent)}
+#meeting #beautyDialog #beautyTitle{flex:1;color:var(--fx-ink);font:610 22px/1.16 Outfit,"Microsoft YaHei",sans-serif;letter-spacing:-.5px;margin:0}
+#meeting #beautyDialog .filter-heading button{border-radius:50%;width:32px;height:32px;flex:none;color:var(--fx-muted)}
+#meeting #beautyDialog .filter-heading button#closeBeauty{background:#f4f4fa}
+#meeting #beautyDialog #beautySupport[aria-expanded=true]{background:var(--fx-tint);color:var(--fx-accent)}
+#meeting #beautyDialog #beautySupport path{stroke-width:3.6}
+#meeting #beautyDialog .filter-scroll {
+  flex:1;min-height:0;display:flex;flex-direction:column;gap:11px;
+  overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;
+  scrollbar-color:#d9d5e8 transparent;overscroll-behavior:contain;
+  margin-inline:-5px;padding:3px 5px 6px
+}
+#meeting #beautyDialog .filter-heading-line,#meeting #beautyDialog #backgroundBlur{
+  width:100%;flex-direction:row;justify-content:space-between;border-radius:0;color:var(--fx-ink);font-size:16px;
+  font-weight:620;line-height:1.5;cursor:pointer
+}
+#meeting #beautyDialog #beautyEnabled,#meeting #beautyDialog #backgroundBlur::after {
+  appearance:none;flex:none;display:inline-block;cursor:pointer;
+  width:40px;height:24px;min-height:24px;min-width:40px;
+  padding:0;margin:0;border:none;border-radius:30px;box-shadow:none;
+  background:radial-gradient(circle at 12px 50%,#fff 8px,transparent 9.5px),#aeafc2
+}
+#meeting #beautyDialog #backgroundBlur::after{content:"";margin-left:auto}
+#meeting #beautyDialog #beautyEnabled:checked,#meeting #beautyDialog #backgroundBlur[aria-pressed=true]::after{
+  background:radial-gradient(circle at 28px 50%,#fff 8px,transparent 9.5px),var(--fx-accent)
+}
+#meeting #beautyDialog .filter-presets{gap:6px;margin-bottom:6px}
+#meeting #beautyDialog [data-beauty-preset]{
+  flex:1;flex-direction:column;gap:6px;height:68px;
+  border-radius:14px;border:1px solid var(--fx-border);
+  font-size:13px;font-weight:560
+}
+#meeting #beautyDialog [data-beauty-preset][aria-pressed=true]{border-color:var(--fx-accent);color:var(--fx-accent);background:var(--fx-tint)}
+#meeting #beautyDialog [data-beauty-preset]::before{
+  content:"";display:block;width:24px;height:24px;border:1px solid #c9857517;
+  box-shadow:inset -2px -3px 7px #af6a8838;border-radius:50%;
+  background:radial-gradient(circle at 35% 28%,#fff,#fce3d5 35%,#eca6bd 85%)
+}
+#meeting #beautyDialog [data-beauty-preset=natural]::before{background:radial-gradient(circle at 35% 28%,#fffcf3,#ffdcb7 33%,#d2916e 88%)}
+#meeting #beautyDialog [data-beauty-preset=douyin]::before{background:radial-gradient(circle at 35% 28%,#fff2f4,#ffbdc9 33%,#e55b82 85%)}
+#beautySliders{display:flex;flex:1 0 auto;flex-direction:column;justify-content:space-evenly;gap:8px}
+#meeting #beautyDialog .filter-range,#meeting #beautyDialog #backgroundBlurControls{
+  display:grid;grid-template-columns:1fr auto;gap:1px;align-items:center;
+  flex:none;line-height:1.4;font-size:14px;font-weight:530;
+  color:var(--fx-ink);width:100%;padding:0;margin:0;
+  border:none;background:none;box-shadow:none;cursor:pointer
+}
+#beautyDialog .filter-range:has(input:disabled){opacity:.5}
+#meeting #beautyDialog output{
+  font-weight:650;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;
+  color:var(--fx-accent);line-height:1.4;float:none
+}
+#meeting #beautyDialog input[type=range]{
+  grid-column:1/-1;appearance:none;width:100%;height:18px;min-height:18px;
+  background:none;margin:0;box-shadow:none;border:none;padding:0;cursor:pointer;
+  color:var(--fx-accent)
+}
+#beautyDialog input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:8px;background:linear-gradient(90deg,var(--fx-accent) var(--percent),var(--fx-border) var(--percent))}
+#beautyDialog input[type=range]::-webkit-slider-thumb{appearance:none;background:#fff;width:15px;height:15px;border:3px solid var(--fx-accent);margin-top:-5px;border-radius:50%;box-shadow:0 1px 4px #2222}
+#beautyDialog input[type=range]::-moz-range-track{height:5px;background:var(--fx-border);border-radius:6px}
+#beautyDialog input[type=range]::-moz-range-progress{height:5px;background:var(--fx-accent)}
+#beautyDialog input[type=range]::-moz-range-thumb{background:white;border:3px solid var(--fx-accent)}
+#beautyDialog #beautyBlur{display:flex;flex-direction:column;flex:none;gap:8px;border-top:1px solid var(--fx-border);padding-top:12px}
+#meeting #beautyDialog #backgroundBlur{justify-content:flex-start}
+#meeting #beautyDialog #backgroundBlur::before{
+  content:"";height:14px;width:12px;
+  margin-left:3px;border:1.5px solid currentColor;border-radius:75% 20% 68% 55%;transform:rotate(-45deg)
+}
+#meeting #beautyDialog .filter-actions{gap:6px;justify-content:space-between}
+#meeting #beautyDialog .filter-actions button{
+  padding:0 10px;height:41px;border-radius:20px;background:#f4f4fb;
+  line-height:1;font-size:13px;font-weight:610
+}
+#meeting #beautyDialog .filter-actions #beautyDone{background:var(--fx-accent);color:white}
+#meeting #beautyDialog .filter-actions #resetBeauty{color:var(--fx-muted);background:none;padding:0 4px}
+#meeting #beautyDialog .filter-actions #beautyCompare[aria-pressed=true]{color:var(--fx-accent);background:var(--fx-tint)}
+#meeting #beautyDialog #beautyTools{
+  display:flex;flex:none;flex-wrap:wrap;gap:8px;padding:12px;background:#f5f4ff;
+  color:var(--fx-muted);border-radius:17px
+}
+#meeting #beautyDialog #beautyTools .beauty-privacy,#meeting #beautyDialog #beautyStatus,#meeting #beautyDialog #beautyPlaceholder{
+  margin:0;padding:0;flex:none;max-width:100%;background:none;
+  font-size:13px;line-height:1.45;color:var(--fx-muted);overflow-wrap:anywhere
+}
+#meeting #beautyDialog #beautyStatus{font-weight:600;color:var(--fx-ink)}
+#meeting #beautyDialog #beautyTools button{font-size:12px;border:1px solid var(--fx-border);border-radius:12px;padding:7px 11px;color:var(--fx-accent);background:white;white-space:normal}
+#meeting #selfTile #beautyPresetTag{
+  position:absolute;top:16px;left:16px;bottom:auto;right:auto;
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  padding:8px 13px;min-height:0;width:auto;max-width:calc(100% - 68px);margin:0;
+  z-index:4;border:1px solid #ffffff38;border-radius:24px;
+  font:550 14px/1.2 Onest,"Microsoft YaHei",sans-serif;
+  white-space:nowrap;color:#fff;background:#18172178;backdrop-filter:blur(12px)
+}
+#meeting #selfTile #beautyPresetLabel{overflow:hidden;text-overflow:ellipsis}
+#meeting #selfTile #beautyPresetTag svg{width:17px;height:17px}
+#meeting.presenting #selfTile #beautyPresetTag{display:none}
+#meeting #selfTile #beautyOriginal{position:absolute;inset:0;z-index:2;background:#19182a;overflow:hidden;border-radius:inherit}
+#meeting #beautyDialog .filter-preview{width:100%;height:130px;flex:none;background:#19182a;position:relative;border-radius:18px;overflow:hidden}
+#meeting #selfTile #beautyPreview,#meeting #beautyInsetVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#meeting #beautyOriginal #beautyPreviewLabel,#meeting #beautyInsetLabel{font-size:13px;position:absolute;bottom:14%;left:50%;transform:translateX(-50%);max-width:95%;text-align:center;padding:6px 10px;border-radius:12px;background:#131533a6;color:white}
+#meeting #beautyInsetLabel{bottom:7px}
+@container (max-width:300px){
+  #meeting #beautyDialog .filter-actions button{padding:0 8px;font-size:12px;gap:4px}
+  #meeting #beautyDialog .filter-actions #resetBeauty svg{display:none}
+  #meeting #beautyDialog #beautyTitle{font-size:20px}
+  #meeting #beautyDialog .filter-heading{gap:5px}
+}
+@media(max-height:830px){
+  #meeting #beautyDialog{padding:14px 16px;gap:7px}
+  #meeting #beautyDialog .filter-scroll{gap:7px}
+  #meeting #beautyDialog .filter-presets{margin-bottom:1px}
+  #meeting #beautyDialog [data-beauty-preset]{height:54px;gap:4px}
+  #meeting #beautyDialog [data-beauty-preset]::before{width:18px;height:18px}
+  #meeting #beautySliders{gap:4px}
+  #meeting #beautyDialog #beautyBlur{padding-top:7px;gap:3px}
+}
+@media(max-height:710px) and (min-width:801px){
+  #meeting #beautyDialog .filter-range,#meeting #beautyDialog #backgroundBlurControls{grid-template-columns: minmax(95px, 43%) minmax(48px, 1fr) 34px;gap:5px;font-size:12px}
+  #meeting #beautyDialog input[type=range]{grid-column:2;grid-row:1;height:24px}
+  #meeting #beautyDialog output{grid-column:3;font-size:11px}
+}
+@media(max-width:800px){
+  #meeting #beautyDialog:not([hidden]){
+    grid-area:auto;position:fixed;inset:10px auto 10px 10px;z-index:130;
+    width:min(375px,calc(100% - 20px));height:auto;max-height:calc(100dvh - 20px);
+    padding:15px;gap:10px;border-radius:22px;box-shadow:0 0 0 140vmax #1c1e3759,0 6px 36px #14133230
+  }
+  #meeting #beautyDialog .filter-range,#meeting #beautyDialog #backgroundBlurControls{gap:4px}
+  #meeting #beautyDialog input[type=range]{min-height:23px}
+  #meeting #selfTile #beautyPresetTag{font-size:11px;top:9px;left:9px;padding:5px 8px;gap:5px}
+}

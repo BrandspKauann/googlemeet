@@ -1,0 +1,290 @@
+/* Dueto Essencial. Media tracks and captions stay mounted while the grid changes. */
+body.in-meeting {
+  --ink:#1b1936;--muted:#66647c;--soft:#f3f3fa;--accent:#604af2;--light:#edeaff;
+  --line:#e6e5f0;--panel:0 5px 22px #39365b08,0 1px 2px #24214c09;
+  margin:0;padding:0;overflow:hidden;background:#f6f6fe;color:var(--ink);
+  font:15px/1.4 Onest,"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+}
+body.in-meeting>.app-header {display:none}
+body.in-meeting #meeting:not([hidden]){
+  width:100%;max-width:none;height:100dvh;min-height:0;position:relative;display:block;
+  padding:0;margin:0;overflow:hidden;
+  background:radial-gradient(ellipse 48% 70% at 83% 91%,#ddd6ff,transparent),radial-gradient(ellipse 55% 78% at 10% 93%,#dfedff,transparent),#f6f6fe;
+}
+#meeting [hidden]{display:none!important}
+#meeting button:focus-visible,#meeting summary:focus-visible,#meeting select:focus-visible{outline:3px solid #8a7df9;outline-offset:3px}
+#meeting button:disabled{cursor:not-allowed;opacity:.5}
+#meeting>.room{
+  --gutter:clamp(12px,1.22vw,20px);--chat-width:clamp(310px,25vw,410px);
+  --x:clamp(16px,2vw,34px);--y:clamp(10px,2.1vh,24px);
+  position:relative;margin:0;display:grid;grid-template-columns:var(--chat-width) minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr) auto;gap:var(--gutter);width:100%;height:100%;
+  min-height:0;min-width:0;max-width:none;padding:var(--y) var(--x);box-sizing:border-box;
+  overflow:visible;background:none;border:0;
+}
+#meeting .room .lesson-workspace{display:contents}
+#meeting .room .caption{grid-area:2 / 1 / 3 / 2}
+#meeting.chat-closed .room .caption,#meeting.filters-open .room .caption{display:none}
+#meeting.chat-closed:not(.filters-open)>.room {grid-template-columns:0 minmax(0,1fr);column-gap:0}
+@media(min-width:1100px){
+  #meeting:not(.chat-closed,.filters-open)>.room:has(.caption-expanded){grid-template-columns:calc(var(--chat-width) + 100px) minmax(0,1fr)}
+}
+/* A single header, with the real meeting title and server timer. */
+#meeting .roomhead{
+  grid-area:1 / 1 / 2 / 3;display:flex;flex-flow:row nowrap;gap:clamp(10px,1.3vw,21px);
+  align-items:center;min-width:0;min-height:clamp(48px,6.7vh,62px);padding:0 4px;position:relative;
+  z-index:25;background:none;border:none
+}
+#meeting .essential-brand{
+  display:inline-flex;align-items:center;font:660 27px/1 Outfit,"Microsoft YaHei",sans-serif;
+  letter-spacing:-1.3px;flex:none;color:var(--ink);white-space:nowrap
+}
+#meeting .essential-brand .thin{font-weight:inherit;color:var(--accent)}
+#meeting .essential-brand .brand-mark{margin-right:10px;width:41px;height:41px;display:grid;place-items:center;
+  border-radius:14px;color:white;background:var(--accent);box-shadow:inset 0 -2px 5px #0001}
+#meeting .brand-mark svg{width:24px;height:24px}
+#meeting .room-title{min-width:0;max-width:33vw;padding-left:clamp(11px,1.5vw,26px);border-left:1px solid #deddea}
+#meeting .room-title .eyebrow,#meeting.ready #roomStatus,#meeting #openLessonDeck{display:none}
+#meeting h1#meetingTitle{display:block;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font:560 19px/1.35 Outfit,"Microsoft YaHei",sans-serif;letter-spacing:-.25px;color:var(--ink)}
+#meeting #roomStatus{color:#6d529b;font-size:13px;flex:none}
+#meeting .roomhead .meeting-time,#meeting .roomhead .room-actions{width:auto;min-width:0}
+#meeting .roomhead .meeting-time{padding:0;gap:9px;flex:none;display:flex;align-items:center;font-size:13px}
+#meeting .lesson-clock{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;
+  font-family:inherit;background:white;border-radius:26px;min-height:38px;padding:0 13px 0 16px;
+  box-shadow:var(--panel);color:var(--ink)}
+#meeting .lesson-clock::before{content:"";width:8px;height:8px;background:#28b785;box-shadow:0 0 0 4px #25c97a17;border-radius:50%;margin-right:6px}
+#meeting:not(.ready) .lesson-clock::before{background:#e29c41;box-shadow:0 0 0 4px #e29c411a}
+#meeting .lesson-clock-readout{display:flex;align-items:center;gap:7px}
+#meeting .lesson-clock-readout strong{font-size:14px;font-weight:610}
+#meeting .lesson-clock-readout small{display:none}
+#meeting #lessonClockSettings>summary{display:grid;place-items:center;padding:0;width:18px;height:30px;border:0;font-size:0;background:none}
+#meeting #lessonClockSettings>summary::before{content:"";width:6px;height:6px;transform:rotate(45deg);border-bottom:1.8px solid currentColor;border-right:1.8px solid currentColor;position:relative;top:5px}
+#meeting .lesson-clock-controls{background:white;box-shadow:0 9px 40px #26224d20;border:1px solid var(--line);border-radius:20px;padding:18px;font-size:14px}
+#meeting #lessonClockToggle{background:var(--accent);border-color:transparent}
+#meeting .lesson-clock-warning{position:absolute;top:calc(100% + 9px);left:0;min-width:220px;padding:10px 14px;background:#fff3dd;border-radius:14px;box-shadow:var(--panel)}
+#meeting #count{font-size:13px;color:var(--muted);white-space:nowrap;font-weight:500}
+#meeting .roomhead .room-actions{margin-left:auto;display:flex;align-items:center;justify-content:flex-end;
+  gap:14px;max-width:none;flex:0 0 auto;flex-wrap:nowrap}
+#meeting .roomhead .room-actions button,#meeting .invite-details>summary{
+  height:42px;display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;
+  margin:0;min-height:0;min-width:0;padding:0 17px;border:0;border-radius:28px;cursor:pointer;
+  background:white;box-shadow:var(--panel);color:var(--ink);font:600 15px Onest,"Microsoft YaHei",sans-serif;
+}
+#meeting .room-actions #meetingInterfaceLanguage{background:transparent;box-shadow:none;padding:0 4px;gap:7px}
+#meetingInterfaceLanguage::before{content:"";width:18px;height:18px;display:block;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%231b1936' stroke-width='1.8' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='10'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E")}
+#meeting .room-actions #panelToggle{width:42px;padding:0}
+#meeting .room-actions #panelToggle svg{width:21px;height:21px}
+#meeting .invite-details{display:block;position:relative;margin:0;padding:0;width:auto;background:none}
+#meeting .invite-details>summary{background:var(--ink);color:white;padding:0 20px;list-style:none}
+#meeting summary::-webkit-details-marker{display:none}
+#meeting .invite-details>summary svg,#meeting .invite button svg,#meeting .invitation-card button svg{width:18px;height:18px;flex-shrink:0}
+#meeting .invite-details .invite{position:absolute;left:auto;right:0;top:calc(100% + 12px);
+  width:min(410px,88vw);padding:14px;background:white;box-shadow:0 12px 45px #17134228;
+  border-radius:20px;border:1px solid var(--line);gap:10px;align-items:center}
+#meeting .invite-details:not([open]) .invite{display:none}
+#meeting .invite-details[open] .invite{display:flex}
+#meeting .invite-details #inviteLink{padding:0 10px;width:0;flex:1;min-width:0;height:42px;border:1px solid var(--line);border-radius:14px;background:var(--soft)}
+#meeting #copyLink,#meeting #copyEmptyInvite{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  background:var(--accent);border:none;color:white;border-radius:28px;min-height:43px;padding:0 18px;
+  font:600 14px Onest,"Microsoft YaHei",sans-serif;white-space:nowrap}
+#meeting #waitingRequests{display:flex;position:absolute;top:calc(var(--y) + 65px);width:min(390px,94%);max-height:48vh;overflow:auto;right:var(--x);
+  z-index:22;gap:8px;flex-direction:column;background:none;margin:0;padding:0;box-shadow:0 10px 26px #1b193617;border-radius:19px}
+#meeting #waitingRequests:empty{display:none}
+#meeting .request{padding:14px;display:flex;align-items:center;gap:10px;background:white;color:var(--ink);min-height:60px;flex:none;border:1px solid var(--line);border-radius:19px;font-size:15px}
+#meeting .request span{flex:1;overflow-wrap:anywhere}#meeting .request button{border-radius:20px;font-size:14px;padding:9px 14px;border:none}
+#meeting .request button.primary{background:var(--accent);color:white}
+/* Equal video cards. Contain becomes available on each expanded camera. */
+#meeting:not(.presenting) .room #tiles{
+  grid-area:2 / 2 / 3 / 3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);
+  width:auto;max-width:none;max-height:none;height:auto;min-width:0;min-height:0;
+  padding:4px;gap:var(--gutter);margin:0;overflow:visible;border:0;position:relative;align-items:stretch
+}
+#meeting #tiles .tile{position:relative;isolation:isolate;overflow:hidden;min-width:0;min-height:0;width:100%;height:100%;
+  display:flex;align-items:center;justify-content:center;border:none;border-radius:clamp(19px,2vw,31px);
+  background:linear-gradient(145deg,#e3e9ff,#cbc9f8);box-shadow:var(--panel);color:var(--ink);padding:0;aspect-ratio:auto}
+#meeting #tiles .tile.remote{background:linear-gradient(138deg,#f2e7fe,#e0d9f5)}
+#meeting #tiles .tile:has(>video:not([hidden])){background:#27263a}
+#meeting #tiles .tile video{position:absolute;inset:0;width:100%;height:100%;margin:0;object-fit:cover;object-position:50% 42%;background:#27263a;border-radius:inherit}
+#meeting #tiles .tile:has(>video:not([hidden]))::before{content:"";z-index:1;position:absolute;inset:0;pointer-events:none;background:linear-gradient(transparent 70%,#0d10235e)}
+#meeting #tiles .tile .avatar{background:#ffffffa3;color:#534ab4;box-shadow:inset 0 0 0 1px #ffffffb0;
+  width:clamp(74px,7vw,112px);height:clamp(74px,7vw,112px);font:570 clamp(30px,3vw,46px) Outfit,sans-serif;display:grid;place-items:center;margin:auto}
+#meeting #selfPlaceholder{text-align:center;max-width:88%}
+#meeting #selfPlaceholder h2{font:560 24px Outfit,sans-serif;margin:14px 0 4px;overflow-wrap:anywhere}
+#meeting #selfPlaceholder p{margin:0;color:#5d5a83;font-size:15px}
+#meeting #tiles .tilelabel,#meeting .peerstate,#meeting .video-zoom{position:absolute;left:18px;bottom:18px;right:auto;top:auto;z-index:3;
+  color:white;border:1px solid #ffffff35;border-radius:32px;background:#17172b8f;backdrop-filter:blur(14px);
+  padding:8px 15px;font:540 15px/22px Onest,"Microsoft YaHei",sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:86%}
+#meeting #tiles .peerstate{top:18px;bottom:auto;font-size:12px;line-height:16px;padding:7px 11px;max-width:60%}
+#meeting #tiles .connected .peerstate{display:none}
+#meeting #tiles .video-zoom{display:grid;place-items:center;width:36px;height:36px;min-height:0;padding:0;left:auto;right:17px;top:17px;bottom:auto}
+#meeting .video-zoom svg{width:17px;height:17px}
+#meeting #tiles .tile:has(>video[hidden]):not(.video-focus) .video-zoom,#meeting.presenting #tiles .tile .video-zoom{display:none!important}
+#meeting:not(.presenting) #tiles .tile.last-speaker,
+#meeting:not(.presenting) #tiles:not(:has(.last-speaker)) .tile[data-role=teacher]:has(video:not([hidden])){outline:3px solid var(--accent);outline-offset:3px}
+#meeting #tiles .tile.last-speaker .tilelabel,#meeting #tiles:not(:has(.last-speaker)) .tile[data-role=teacher] .tilelabel{background:var(--accent);border-color:transparent}
+#meeting #tiles .tile.last-speaker .tilelabel::before{content:"";background:currentColor;display:inline-block;vertical-align:-2px;margin-right:7px;width:16px;height:16px;
+  clip-path:polygon(0 37%,12% 37%,12% 64%,0 64%,0 37%,23% 37%,23% 16%,34% 16%,34% 82%,23% 82%,23% 37%,44% 37%,44% 0,56% 0,56% 100%,44% 100%,44% 37%,67% 37%,67% 16%,78% 16%,78% 82%,67% 82%,67% 37%,90% 37%,90% 32%,100% 32%,100% 65%,90% 65%,90% 37%)}
+#meeting:not(.presenting) .room #tiles.group-call{grid-template-rows:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(175px,46%);overflow:auto;align-content:start;padding:6px}
+#meeting:not(.presenting) .room #tiles.focused-tile,#meeting:not(.presenting) .room #tiles:has(#selfTile[hidden]){grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#meeting:not(.presenting) #tiles.focused-tile .tile:not(.video-focus){display:none}
+#meeting #tiles .video-focus video{object-fit:contain}
+#meeting:not(.presenting) .room #tiles:has(#emptyRoom:not([hidden])):not(.focused-tile):not(:has(#selfTile[hidden])){grid-template-columns:minmax(0,1.6fr) minmax(245px,1fr)}
+#meeting #tiles #emptyRoom{background:linear-gradient(155deg,#ffffffbd,#ffffff72);box-shadow:none}
+#meeting .invitation-card{display:flex;align-items:center;flex-direction:column;text-align:center;padding:20px;max-width:365px;gap:16px}
+#meeting .invitation-card h2{color:var(--ink);font:600 clamp(23px,2vw,32px)/1.15 Outfit,"Microsoft YaHei",sans-serif;letter-spacing:-.75px;margin:0}
+#meeting .invitation-card p{font-size:16px;line-height:1.5;margin:0;color:var(--muted)}
+#meeting .invitation-symbol{display:grid;place-items:center;color:var(--accent);background:white;box-shadow:var(--panel);border-radius:21px;width:66px;height:66px}
+#meeting .invitation-symbol svg{width:32px;height:32px}
+#meeting #tiles #copyEmptyInvite{font-size:16px;padding:0 24px;height:48px;margin-top:5px}
+
+/* Main call controls and secondary settings. */
+#meeting .room .bottom{display:flex;align-items:center;justify-content:center;grid-area:3 / 1 / 4 / 3;
+  padding:0;margin:0;min-height:0;height:auto;gap:0;flex-wrap:nowrap;box-shadow:none;border:0;background:none;position:relative;z-index:24}
+#meeting .bottom .controls{margin:0;display:flex;align-items:center;justify-content:center;flex-flow:row nowrap;
+  background:white;padding:10px 13px;border-radius:45px;gap:8px;flex:0 1 auto;width:fit-content;max-width:100%;
+  box-shadow:0 8px 22px #2729500d,0 2px 3px #31245c07}
+#meeting .bottom .controls button{
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap;flex:none;
+  min-height:0;min-width:0;width:auto;height:52px;padding:0 17px;margin:0;border-radius:30px;
+  font:600 15px Onest,"Microsoft YaHei",sans-serif;background:var(--soft);border:0;box-shadow:none;color:var(--ink)
+}
+#meeting .controls .control-divider{background:var(--line);width:1px;height:24px;margin:0 5px;flex:none}
+#meeting .controls button svg{width:22px;height:22px;display:block;flex:none}
+#meeting .bottom .controls :is(#mic,#camera,#essentialCC,#essentialChat){width:52px;padding:0}
+#meeting :is(#mic,#camera) .control-text{display:none}
+#meeting .controls :is(#mic,#camera)[aria-pressed=false]::after{content:"";position:absolute;width:26px;height:1.8px;background:currentColor;transform:rotate(45deg);box-shadow:0 -2px var(--soft)}
+#meeting .bottom .controls button[aria-pressed=true],#meeting .bottom .controls #beautyButton[aria-expanded=true],
+#meeting .bottom .controls #share:has(+ #essentialDraw:not([hidden])){color:#5641de;background:var(--light)}
+#meeting .bottom .controls #leave{padding:0 23px;background:#e83e56;color:white}
+#meeting .controls button:hover:not(:disabled),#meeting .room-actions button:hover:not(:disabled),#meeting .invite-details>summary:hover{box-shadow:inset 0 0 0 100px #6152b214;transform:translateY(-1px)}
+#meeting .bottom .controls #leave:hover{background:#cd2944}
+#meeting .bottom .controls :is(#camera,#mic){position:relative}
+#meeting .essential-retry,#meeting .room>#backgroundBlurStatus{
+  position:absolute;bottom:calc(var(--y) + clamp(70px,10vh,96px));left:50%;transform:translateX(-50%);
+  max-width:90%;border-radius:18px;z-index:32;box-shadow:var(--panel);display:flex;gap:6px
+}
+#meeting .essential-retry:not(:has(button:not([hidden]))),#meeting .room>#backgroundBlurStatus:empty{display:none}
+#meeting .room>#backgroundBlurStatus:not(:empty){padding:8px 18px;color:white;background:#302c50f2;font-size:14px}
+#meeting .essential-retry button{background:var(--accent);color:white;border:none;padding:10px 18px;border-radius:24px}
+#meeting #lessonPanel:not([hidden]){display:flex;flex-direction:column;gap:14px;position:absolute;inset:12px 12px 12px auto;
+  z-index:62;width:min(392px,calc(100% - 24px));height:auto;max-height:none;padding:22px;
+  overflow-y:auto;box-shadow:0 12px 80px #17132d30;border:1px solid var(--line);border-radius:26px;background:white}
+#meeting .essential-backdrop{display:none}
+#meeting.panel-open .essential-backdrop{display:block;position:absolute;inset:0;background:#17142e47;backdrop-filter:blur(3px);z-index:61}
+#lessonPanel>*{flex:none}
+#meeting #lessonPanel .asidehead{display:flex;gap:13px;align-items:center;padding:0 30px 0 0;border:0}
+#meeting #lessonPanel .asidehead h2{font:600 22px Outfit,"Microsoft YaHei",sans-serif;letter-spacing:-.4px;margin:0}
+#lessonPanel .asidehead .icon{width:41px;height:41px;background:var(--light);color:var(--accent);border-radius:14px;display:grid;place-items:center}
+#lessonPanel .asidehead svg,#meeting #lessonPanel button svg{width:20px;height:20px}
+#meeting #lessonPanel .panel-close{position:absolute;top:20px;right:18px;padding:0;min-height:0;display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;background:var(--soft);color:var(--ink)}
+#meeting #lessonPanel .essential-options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+#meeting #lessonPanel .essential-options button,#meeting #cameraPicker{
+  display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;gap:7px;
+  font:580 14px Onest,"Microsoft YaHei",sans-serif;white-space:normal;height:auto;
+  min-height:48px;width:auto;min-width:0;border:0;border-radius:16px;box-shadow:none;background:var(--soft);color:var(--ink)}
+#meeting #lessonPanel .essential-options #cameraPicker{grid-column:1/-1;min-width:0;width:100%;max-width:none;box-sizing:border-box;flex-direction:row;justify-content:space-between}
+#meeting #cameraPicker select{max-width:70%;min-width:0;border:1px solid var(--line);border-radius:12px;padding:9px;background:white;color:var(--ink)}
+#meeting #lessonPanel #lessonVoiceToggle[aria-pressed=true],#meeting #lessonPanel #settingsFilters{background:var(--light);color:#513fd0}
+#meeting #lessonPanel .essential-options button:hover{filter:brightness(.95)}
+.room-diagnostics{background:#f8f8fe;padding:14px;border:1px solid var(--line);border-radius:16px}
+.room-diagnostics>summary{font-size:15px;font-weight:650;cursor:pointer}
+#meeting #lessonPanel .room-diagnostics .livebox{margin-top:10px;padding:0;border:0;background:transparent}
+#meeting #lessonPanel #mediaStatus{display:block;position:static;max-width:100%;height:auto;font:500 14px Onest,sans-serif;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+#meeting #lessonPanel #mediaStatus:empty{display:none}
+#meeting #transcript{flex:1 0 130px;overflow-y:auto;padding:0;min-height:130px}
+#meeting #lessonPanel .transhead{padding:0}
+#meeting #lessonPanel .note{font-size:12px;padding:0;margin:0;color:var(--muted)}
+#meeting #lessonNotes{display:none}
+#meeting #closeConversation{display:none}
+body.in-meeting:has(#meeting.presenting) #toast{bottom:auto;top:max(66px,10vh)}
+body.in-meeting #toast{bottom:max(104px,13vh);top:auto;background:#201f38f5;box-shadow:0 9px 28px #22214314;
+  border-radius:19px;color:white;padding:13px 19px;line-height:1.4;max-width:min(500px,94vw);white-space:normal;pointer-events:none;z-index:90}
+body.in-meeting dialog{font-family:Onest,"Microsoft YaHei",sans-serif;border:0;border-radius:26px;box-shadow:0 20px 80px #17143338;padding:26px;color:var(--ink);max-width:min(480px,94vw)}
+body.in-meeting dialog::backdrop{background:#19153552;backdrop-filter:blur(6px)}
+body.in-meeting dialog h2{font:620 24px/1.3 Outfit,"Microsoft YaHei",sans-serif;margin:0}
+body.in-meeting dialog button.primary{background:var(--accent);border-color:var(--accent);border-radius:22px}
+@media(max-height:780px),(max-width:1150px){
+  #meeting>.room{--gutter:12px;--y:12px;--x:15px}
+  #meeting .roomhead{min-height:46px;gap:12px}
+  #meeting .bottom .controls{gap:7px;padding:8px 10px}
+  #meeting .bottom .controls button{font-size:14px;height:46px;padding:0 15px}
+  #meeting .bottom .controls :is(#mic,#camera,#essentialCC,#essentialChat){width:46px}
+  #meeting .room-actions{gap:10px}
+  #meeting .essential-brand{font-size:24px}
+  #meeting .essential-brand .brand-mark{width:37px;height:37px;margin-right:8px}
+  #meeting #count{display:none}
+}
+@media(max-width:1040px){
+  #meeting .bottom .controls #essentialDraw span,#meeting.presenting .controls #share span{display:none}
+  #meeting .roomhead{gap:10px}#meeting .roomhead .room-actions{gap:9px}
+  #meeting #count{display:none}
+  #meeting .essential-brand{font-size:0}
+  #meeting .essential-brand .brand-mark{margin:0}
+  #meeting .room-title{padding-left:12px;max-width:26vw}
+  #meeting .roomhead .room-actions button,#meeting .invite-details>summary{height:40px}
+  #meeting #roomStatus{font-size:12px}
+  #meeting .room #tiles .tilelabel{font-size:13px;line-height:1.3;bottom:12px;left:12px;padding:8px 12px}
+  #meeting .invitation-card{padding:13px}
+  #meeting #tiles #copyEmptyInvite{padding:0 15px}
+}
+@media(max-width:800px),(max-height:500px){
+  #meeting>.room{--x:10px;--gutter:10px;--y:10px;grid-template-columns:0 minmax(0,1fr);column-gap:0}
+  #meeting .room .caption{position:absolute;inset:0;grid-area:2 / 2 / 3 / 3;z-index:23;width:min(410px,100%);height:100%;
+    box-shadow:0 7px 30px #201f3845}
+  #meeting #closeConversation{display:grid;place-items:center;position:absolute;z-index:3;right:12px;top:12px;padding:0;
+    width:33px;height:33px;min-height:0;min-width:0;border:none;border-radius:50%;background:var(--soft)}
+  #meeting #closeConversation svg{height:18px;width:18px}
+  #meeting .room .caption .caption-heading{padding-right:39px!important}
+  #meeting .bottom .controls{gap:6px;padding:7px 8px}
+  #meeting .bottom .controls button,#meeting .bottom .controls #leave{padding:0 12px}
+  #meeting .controls .control-divider{margin:0 2px}
+  #meeting .room-actions #panelToggle{width:38px}
+  #meeting .roomhead{min-height:42px;padding:0 2px}
+  #meeting .room-title{max-width:27vw}
+  #meeting .roomhead .room-actions{gap:7px}
+  #meeting #roomStatus,#meeting .roomhead #count{display:none}
+  #meeting .roomhead .invite-details>summary{width:40px;height:40px;padding:0}
+  #meeting .invite-details>summary span{display:none}
+  #meeting .invite-details .invite{right:-37px}
+}
+@media(max-width:690px),(max-height:500px){
+  #meeting .bottom .controls button span{display:none!important}
+  #meeting .bottom .controls button,#meeting .bottom .controls #leave,#meeting .bottom .controls :is(#camera,#mic,#essentialCC,#essentialChat,#share,#beautyButton,#essentialDraw){width:clamp(34px,10.55vw,46px);height:clamp(37px,10.55vw,46px);padding:0;gap:0;flex-shrink:1}
+  #meeting .bottom .controls{gap:clamp(3px,1.4vw,9px);max-width:100%;padding:7px}
+  #meeting .controls .control-divider{display:none}
+  #meeting .controls button svg{width:20px;height:20px}
+  #meeting .controls :is(#mic,#camera)[aria-pressed=false]::after{width:22px}
+  #meeting .essential-brand{display:none}
+  #meeting .room-title{padding:0;border:none;flex:1;max-width:none}
+  #meeting h1#meetingTitle{font-size:17px}
+  #meeting .roomhead .room-actions button,#meeting .roomhead .invite-details>summary{font-size:13px;height:36px}
+  #meeting .roomhead .room-actions #meetingInterfaceLanguage{padding:0 3px}
+  #meeting .roomhead #meetingInterfaceLanguage::before{display:none}
+  #meeting .lesson-clock{padding:0 9px 0 12px;min-height:34px}
+  #meeting .roomhead .room-actions{gap:6px}
+  #meeting .roomhead .meeting-time{order:0}
+  #meeting .lesson-clock-controls{position:fixed;left:12px!important;right:12px;top:62px!important;bottom:auto!important;width:auto}
+  #meeting .roomhead .lesson-clock-warning{position:fixed;left:12px;top:58px;max-width:90%}
+}
+@media(max-width:690px) and (orientation:portrait){
+  #meeting:not(.presenting) .room #tiles:not(.focused-tile):not(.group-call),
+  #meeting:not(.presenting) .room #tiles:has(#emptyRoom:not([hidden])):not(.focused-tile):not(:has(#selfTile[hidden])){
+    grid-template-columns:1fr;grid-template-rows:repeat(2,minmax(0,1fr));padding:3px;gap:12px}
+  #meeting:not(.presenting) .room #tiles:has(#emptyRoom:not([hidden])):not(.focused-tile):not(:has(#selfTile[hidden])){grid-template-rows:minmax(0,1fr) minmax(164px,.63fr)}
+  #meeting .invitation-card{gap:9px}
+  #meeting .invitation-card h2{font-size:22px}
+  #meeting .invitation-card p{font-size:14px}
+  #meeting .invitation-card .invitation-symbol{display:none}
+  #meeting #tiles #copyEmptyInvite{font-size:14px;height:42px}
+}
+@media(max-height:530px){
+  #meeting>.room{--y:5px;--gutter:6px}
+  #meeting .invitation-symbol{display:none}
+  #meeting .invitation-card{gap:8px}
+  #meeting .invitation-card h2{font-size:20px}
+  #meeting .invitation-card p{font-size:14px}
+  #meeting .roomhead{min-height:36px}
+  #meeting .roomhead .room-actions button,#meeting .roomhead .invite-details>summary{height:35px}
+  #meeting .video-zoom{top:8px;right:8px}
+}

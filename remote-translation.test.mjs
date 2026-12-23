@@ -8,12 +8,13 @@ function setup(remote=true){
   const elements=new Map(),requests=[],captions=[];
   const element=id=>{if(!elements.has(id))elements.set(id,{hidden:false,textContent:''});return elements.get(id)};
   let unavailable=false,downloads=0;
-  const window={captionUI:{set(...args){captions.push(args)}},languageRouting:{translation:()=>({provider:'browser',pivot:'en'})}};
+  const window={captionUI:{set(...args){captions.push(args)}}};
   Object.defineProperty(window,'Translator',{get(){downloads++;throw new Error('Browser translation must not be accessed')}});
   const context={window,liveCaptions:{has:()=>false,cachedTranslate:(s,t,text,run)=>run()},state:{teacherLanguage:'zh',studentLanguage:'pt'},profile:{remoteTranslation:remote},viewLang:'pt',names:{zh:'中文 — Mandarim',pt:'Português'},translators:new Map(),records:new Map(),translationLanes:new Map(),translationQueue:Promise.resolve(),$:element,
     recordRole:record=>record.data.role,latestRecord:role=>[...context.records.values()].filter(record=>record.data.role===role).at(-1),
     api:async(action,body)=>{requests.push({action,body});if(unavailable)throw new Error('Servidor de tradução indisponível.');return {text:'Olá. Quantas letras tem a palavra “carro”?' };}};
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(new URL('./dist/language-routing.js',import.meta.url),'utf8'),context);
   vm.runInContext(source.slice(source.indexOf('function configureTranslationUI('),source.indexOf("$('prepareTranslate').onclick=")),context);
   vm.runInContext(source.slice(source.indexOf('function queueTranslation('),source.indexOf('async function exportTranscript(')),context);
   return {context,element,requests,captions,downloads:()=>downloads,setOffline:value=>unavailable=value};

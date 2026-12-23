@@ -41,7 +41,8 @@
   }
   function attach({container, canEdit = () => false, identity = () => 'local', canEditObject = () => true, canClearAll = () => true, send = () => {}, onStatus = () => {}} = {}) {
     if (!container || typeof container.append !== 'function') throw new TypeError('Informe a área da apresentação.');
-    let dead = false, pageId = 'screen', tool = '', color = '#2563eb', width = 3, chosenEmoji = EMOJI[0];
+    let dead = false, pageId = 'screen', tool = '', color = '#ed533c', width = 4, chosenEmoji = EMOJI[0];
+    let shape = null;
     let drawing = null, flushTimer = null, editPosition = null, sequence = 0;
     let dimensions = {width: 1, height: 1};
     const pages = new Map(), removers = [], rendered = new Map(), prefix = `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 9)}`;
@@ -58,7 +59,7 @@
     function state() {
       if (!pages.has(pageId)) {
         if (pages.size >= LIMIT.pages) pages.delete(pages.keys().next().value);
-        pages.set(pageId, {objects: new Map(), undo: []});
+        pages.set(pageId, {objects: new Map(), undo: [], redo: []});
       }
       return pages.get(pageId);
     }
@@ -90,25 +91,54 @@
     const surface = svgEl('svg', {'class': 'lesson-annotations-surface', 'aria-label': 'Anotações da apresentação'});
     const toolbar = el('div', {'class': 'lesson-annotations-toolbar', 'role': 'toolbar', 'aria-label': 'Anotar apresentação'});
     const controls = new Map();
-    const tools = [['', '↖', 'Navegar'], ['pen', '✎', 'Caneta'], ['marker', '▰', 'Marca-texto'], ['eraser', '⌫', 'Apagar'], ['text', 'T', 'Texto'], ['emoji', '😊', 'Emojis']];
+    const tools = [
+      ['', 'Navegar', 'M4 3l16 9-7 1 4 7-3 1-4-7-4 5z'],
+      ['pen', 'Caneta', 'M3 21l5-1L21 7l-4-4L4 16l-1 5zm11-15 4 4'],
+      ['marker', 'Marca-texto', 'm6 14 9-11 6 5-9 11-6-5zM7 16l-3 2 3 2 2-2M3 22h13'],
+      ['eraser', 'Apagar', 'm3 14 11-11 7 7-11 11H8l-5-5Zm5-5 7 7m-6 5h12'],
+      ['circle', 'Círculo', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0'],
+      ['arrow', 'Seta', 'M5 19 19 5M7 5h12v12'],
+      ['text', 'Texto', 'M5 7V4h14v3M12 4v16M8 20h8'],
+      ['emoji', 'Emojis', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8.5 14q3.5 5 7 0M9 9h.2m5.6 0h.2']
+    ];
+    function toolButton(name, title, path, label = title) {
+      const button = el('button', {'type':'button','data-note':name,'title':title,'aria-label':label});
+      const icon = svgEl('svg', {viewBox:'0 0 24 24', 'width':20, 'height':20, 'aria-hidden':'true', fill:'none', stroke:'currentColor', 'stroke-width':1.85, 'stroke-linecap':'round', 'stroke-linejoin':'round'});
+      icon.append(svgEl('path', {d:path}));
+      button.append(icon);
+      return button;
+    }
     function closeText() { editor.hidden = true; textarea.value = ''; editPosition = null; }
     function selectTool(next) {
-      finish(); closeText(); tool = allowed() ? next : '';
+      finish(); cancelShape(); closeText(); tool = allowed() && controls.has(next) ? next : '';
       surface.setAttribute('data-editing', String(!!tool));
       controls.forEach((button, key) => button.setAttribute('aria-pressed', String(tool === key)));
       palette.hidden = tool !== 'emoji';
     }
-    tools.forEach(([key, glyph, title]) => {
-      const button = el('button', {'type': 'button', 'title': title, 'aria-label': title, 'aria-pressed': String(!key)}, glyph);
+    tools.forEach(([key, title, path]) => {
+      const button = toolButton(key || 'cursor', title, path);
+      button.setAttribute('aria-pressed', String(!key));
       controls.set(key, button); toolbar.append(button); listen(button, 'click', () => selectTool(key));
     });
     const colorInput = el('input', {'type': 'color', 'value': color, 'aria-label': 'Cor das anotações', 'title': 'Cor'});
     const widthInput = el('select', {'aria-label': 'Espessura da caneta', 'title': 'Espessura'});
-    [2, 3, 5, 8, 12].forEach(value => { const option = el('option', {'value': String(value)}, String(value)); option.selected = value === width; widthInput.append(option); });
-    const undo = el('button', {'type': 'button', 'aria-label': 'Desfazer última anotação', 'title': 'Desfazer'}, '↶');
-    const clear = el('button', {'type': 'button', 'aria-label': 'Limpar anotações desta página', 'title': 'Limpar esta página'}, 'Limpar');
-    toolbar.append(colorInput, widthInput, undo, clear);
-    listen(colorInput, 'input', () => { color = colorInput.value; });
+    [2, 4, 7, 10].forEach(value => { const option = el('option', {'value': String(value)}, value + ' px'); option.selected = value === width; widthInput.append(option); });
+    const undo = toolButton('undo','Desfazer','m8 4-5 5 5 5m-5-5h12a5.5 5.5 0 010 11h-4','Desfazer última anotação');
+    const redo = toolButton('redo','Refazer','m16 4 5 5-5 5m5-5H9a5.5 5.5 0 000 11h4','Refazer última anotação');
+    const clear = toolButton('clear','Limpar','M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7','Limpar anotações desta página');
+    const colors = el('div', {class:'annotation-colors',role:'group','aria-label':'Cor das anotações'});
+    const swatches = new Map();
+    const setColor = value => {
+      color = colorInput.value = value;
+      swatches.forEach((button, key) => button.setAttribute('aria-pressed', String(key === value)));
+      if (!tool || tool === 'eraser') selectTool('pen');
+    };
+    for (const [value, title] of [['#ed533c','Vermelho'],['#255fef','Azul'],['#078964','Verde'],['#842bcc','Violeta'],['#1a2032','Preto']]) {
+      const button = el('button', {'type':'button','title':title,'aria-label':title,'aria-pressed':String(color === value),'style':'--swatch:'+value});
+      colors.append(button); swatches.set(value, button); listen(button,'click',()=>setColor(value));
+    }
+    toolbar.append(colors, colorInput, widthInput, undo, redo, clear);
+    listen(colorInput, 'input', () => setColor(colorInput.value));
     listen(widthInput, 'change', () => { width = Number(widthInput.value); });
     const palette = el('div', {'class': 'lesson-annotations-palette', 'role': 'group', 'aria-label': 'Escolher emoji'}); palette.hidden = true;
     EMOJI.forEach(emoji => {
@@ -125,7 +155,7 @@
     container.append(style, surface, toolbar, editor);
     function syncPermission() {
       toolbar.hidden = !allowed();
-      if (!allowed()) { finish(false); closeText(); tool = ''; surface.setAttribute('data-editing', 'false'); controls.forEach((button, key) => button.setAttribute('aria-pressed', String(!key))); palette.hidden = true; }
+      if (!allowed()) { finish(false); cancelShape(); closeText(); tool = ''; surface.setAttribute('data-editing', 'false'); controls.forEach((button, key) => button.setAttribute('aria-pressed', String(!key))); palette.hidden = true; }
     }
     function draw(entry) {
       const {width: w, height: h} = dimensions;
@@ -141,14 +171,19 @@
       }
     }
     function paint(entry) { rendered.get(entry.id)?.remove(); draw(entry); }
-    function render() { if (dead) return; surface.replaceChildren(); rendered.clear(); state().objects.forEach(draw); syncPermission(); undo.disabled = !state().undo.length; }
+    function render() {
+      if (dead) return;
+      surface.replaceChildren(); rendered.clear(); state().objects.forEach(draw); syncPermission();
+      undo.disabled = !state().undo.length; redo.disabled = !state().redo.length;
+      clear.disabled = !Array.from(state().objects.values()).some(editable);
+    }
     function resize() {
       const rect = container.getBoundingClientRect();
       dimensions = {width: Math.max(1, rect.width), height: Math.max(1, rect.height)};
       surface.setAttribute('viewBox', `0 0 ${dimensions.width} ${dimensions.height}`); render();
     }
-    function remember(inverse) {
-      const history = state().undo;
+    function remember(inverse, history = state().undo, fresh = true) {
+      if (fresh) state().redo.length = 0;
       history.push(inverse);
       while (history.length > LIMIT.undo || history.reduce((sum, batch) => sum + batch.reduce((n, p) => n + (p.object?.points?.length || 0), 0), 0) > LIMIT.totalPoints * 2) history.shift();
     }
@@ -169,7 +204,9 @@
         if (!old?.points || old.points.length !== safe.start || pointsIn(entries) + safe.points.length > LIMIT.totalPoints) return false;
         old.points.push(...safe.points); paint(old);
       }
-      syncPermission(); undo.disabled = !state().undo.length; return true;
+      syncPermission(); undo.disabled = !state().undo.length; redo.disabled = !state().redo.length;
+      clear.disabled = !Array.from(entries.values()).some(editable);
+      return true;
     }
     function local(value) { if (!mayMutate(value)) return false; if (!apply(value)) { status('Limite de anotações atingido. Limpe a página para continuar.'); return false; } transmit(value); return true; }
     function coordinates(event) {
@@ -204,11 +241,36 @@
       const node = event.target?.closest?.('[data-annotation-id]');
       const key = node?.getAttribute('data-annotation-id');
       const old = state().objects.get(key);
-      if (editable(old) && local(wrap('remove', {id: key}))) { remember([wrap('upsert', {object: clone(old)})]); undo.disabled = false; }
+      if (editable(old) && local(wrap('remove', {id: key}))) { remember([wrap('upsert', {object: clone(old)})]); render(); }
+    }
+    // Use the existing normalized pen packet so all peers can display the shape.
+    function shapePoints(start, end) {
+      const [x0, y0] = start, [x, y] = end;
+      if (tool === 'circle') {
+        return Array.from({length: 65}, (_, step) => {
+          const angle = step * Math.PI / 32;
+          return [(x + x0 + (x - x0) * Math.cos(angle)) / 2, (y + y0 + (y - y0) * Math.sin(angle)) / 2]
+            .map(n => round(Math.min(1, Math.max(0, n))));
+        });
+      }
+      const {width:w, height:h} = dimensions;
+      const dx = (x - x0)*w, dy = (y - y0)*h, angle = Math.atan2(dy, dx);
+      const size = Math.min(Math.hypot(dx,dy) * .42, 13 + width * 2);
+      const wing = offset => [x - size * Math.cos(angle+offset)/w, y - size * Math.sin(angle+offset)/h]
+        .map(n => round(Math.min(1, Math.max(0, n))));
+      return [start, end, wing(.55), end, wing(-.55)];
+    }
+    function cancelShape() {
+      if (!shape) return;
+      const {key, pointerId} = shape;
+      shape = null;
+      rendered.get(key)?.remove(); rendered.delete(key);
+      if (surface.hasPointerCapture?.(pointerId)) surface.releasePointerCapture(pointerId);
     }
     listen(surface, 'pointerdown', event => {
       if (!tool || !allowed() || event.button !== 0) return;
-      event.preventDefault(); closeText();
+      event.preventDefault(); event.stopPropagation?.(); closeText();
+      if (shape || drawing) return;
       const [x, y] = coordinates(event);
       if (tool === 'eraser') { erase(event); return; }
       if (tool === 'emoji') { create({id: id(), kind: 'emoji', color, x, y, text: chosenEmoji}); return; }
@@ -218,13 +280,23 @@
         editor.style.top = `${Math.max(6, Math.min(y * dimensions.height, dimensions.height - 140))}px`;
         textarea.focus(); return;
       }
-      if (drawing) finish();
+      if (tool === 'circle' || tool === 'arrow') {
+        shape = {key:id(), start:[x,y], pointerId:event.pointerId};
+        try { surface.setPointerCapture(event.pointerId); } catch {}
+        return;
+      }
       const entry = {id: id(), owner: owner(), kind: tool, color, width, points: [[x, y]]};
       if (!local(wrap('upsert', {object: entry}))) return;
       drawing = {id: entry.id, pointerId: event.pointerId, pending: [], sent: 1};
       try { surface.setPointerCapture(event.pointerId); } catch {}
     });
     listen(surface, 'pointermove', event => {
+      if (shape?.pointerId === event.pointerId) {
+        if (!allowed()) { cancelShape(); return; }
+        event.preventDefault();
+        paint({id:shape.key, kind:'pen', color, width, points:shapePoints(shape.start,coordinates(event))});
+        return;
+      }
       if (!drawing || drawing.pointerId !== event.pointerId) return;
       if (!allowed()) { finish(false); return; }
       event.preventDefault();
@@ -235,21 +307,47 @@
       entry.points.push(next); drawing.pending.push(next); paint(entry);
       if (drawing.pending.length >= 12) flush(); else if (!flushTimer) flushTimer = setTimeout(flush, 60);
     });
-    listen(surface, 'pointerup', event => { if (drawing?.pointerId === event.pointerId) finish(); });
-    listen(surface, 'pointercancel', () => finish());
-    listen(surface, 'lostpointercapture', () => { if (drawing) finish(); });
+    listen(surface, 'pointerup', event => {
+      if (drawing?.pointerId === event.pointerId) finish();
+      if (shape?.pointerId !== event.pointerId) return;
+      const {key,start} = shape, end = coordinates(event);
+      cancelShape();
+      if (allowed() && (start[0] !== end[0] || start[1] !== end[1]))
+        create({id:key, kind:'pen', color, width, points:shapePoints(start,end)});
+    });
+    for (const type of ['pointercancel','lostpointercapture']) listen(surface, type, event => {
+      if (shape?.pointerId === event.pointerId) cancelShape();
+      if (drawing?.pointerId === event.pointerId) finish();
+    });
+    // Keep the viewport's zoom/pan shortcuts away from the text editor.
+    for (const type of ['pointerdown','keydown','wheel']) listen(editor, type, event => {
+      event.stopPropagation?.();
+      if (event.key === 'Escape') closeText();
+    });
     listen(addText, 'click', () => {
       if (!allowed() || !editPosition || !textarea.value.trim()) return;
       create({id: id(), kind: 'text', color, ...editPosition, text: textarea.value.slice(0, LIMIT.text)}); closeText();
     });
     listen(cancelText, 'click', closeText);
-    listen(undo, 'click', () => {
-      if (!allowed()) return; finish(); closeText();
-      const inverse = state().undo.pop(); if (!inverse) return;
-      inverse.forEach(value => { if (mayMutate(value) && apply(value)) transmit(value); }); render();
-    });
+    function replay(from, to) {
+      if (!allowed()) return; finish(); cancelShape(); closeText();
+      const steps = state()[from].pop(); if (!steps) return;
+      const reverse = [];
+      steps.forEach(value => {
+        if (!mayMutate(value)) return;
+        const key = value.object?.id || value.id, current = state().objects.get(key);
+        if (value.type === 'upsert' && current) return;
+        if (!apply(value)) return;
+        transmit(value);
+        reverse.push(current ? wrap('upsert', {object:clone(current)}) : wrap('remove', {id:key}));
+      });
+      if (reverse.length) remember(reverse, state()[to], false);
+      render();
+    }
+    listen(undo, 'click', () => replay('undo','redo'));
+    listen(redo, 'click', () => replay('redo','undo'));
     listen(clear, 'click', () => {
-      if (!allowed()) return; finish(); closeText();
+      if (!allowed()) return; finish(); cancelShape(); closeText();
       const selected = Array.from(state().objects.values()).filter(editable);
       const inverse = selected.map(entry => wrap('upsert', {object: clone(entry)}));
       if (inverse.length) {
@@ -266,6 +364,7 @@
     return {
       toolbar,
       surface,
+      selectTool,
       refreshPermission: syncPermission,
       getObject(key) { if (dead) return null; const entry = state().objects.get(key); return entry ? clone(entry) : null; },
       receive(value) { return apply(value, true); },
@@ -282,14 +381,14 @@
           else return false;
         }
         if (entries.size > LIMIT.objects || pointsIn(entries) > LIMIT.totalPoints) return false;
-        finish(false); closeText(); state().objects = entries; state().undo = []; render(); return true;
+        finish(false); cancelShape(); closeText(); state().objects = entries; state().undo = []; state().redo = []; render(); return true;
       },
       setPage(value) {
         if (dead || !validPage(String(value ?? ''))) return false;
-        finish(); closeText(); pageId = String(value); render(); return true;
+        finish(); cancelShape(); closeText(); pageId = String(value); render(); return true;
       },
       destroy() {
-        if (dead) return; finish(); dead = true; clearTimeout(flushTimer); observer?.disconnect();
+        if (dead) return; finish(); cancelShape(); dead = true; clearTimeout(flushTimer); observer?.disconnect();
         removers.splice(0).forEach(remove => remove()); pages.clear(); rendered.clear();
         [style, surface, toolbar, editor].forEach(node => node.remove());
       }

@@ -1,0 +1,165 @@
+/* Dueto Essencial · shared, chronological translated conversation */
+#meeting .caption{
+  --chat-ink:#1b1936;--chat-sub:#64647b;--chat-accent:#604af2;--chat-tint:#edeaff;
+  --chat-space:clamp(14px,1.4vw,22px);
+  min-width:0;min-height:0;position:relative;display:flex;flex-direction:column;
+  gap:10px;padding:var(--chat-space);overflow:hidden;
+  background:white;border:1px solid #ffffffdf;border-radius:29px;
+  color:var(--chat-ink);box-shadow:0 5px 22px #39365b08,0 1px 2px #24214c09;
+  font-family:Onest,"Microsoft YaHei","PingFang SC",sans-serif;text-align:left;
+}
+#meeting .caption [hidden],#meeting .caption .caption-language{display:none!important}
+#meeting .caption .chat-sr{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+  padding:0;margin:0;border:0;
+}
+#meeting .caption .caption-heading{
+  display:flex;align-items:center;flex-flow:row nowrap;flex:none;gap:3px;margin:0;padding:0;
+}
+#meeting .caption .caption-identity{display:flex;align-items:center;flex:1;gap:10px;min-width:0}
+#meeting .caption .caption-identity strong{
+  color:var(--chat-ink);font:600 clamp(17px,1.55vw,22px)/1.2 Outfit,"Microsoft YaHei",sans-serif;letter-spacing:-.4px;
+}
+#meeting .caption .chat-icon{
+  display:block;flex:none;width:19px;height:19px;fill:none;stroke:currentColor;
+  stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75;
+}
+#meeting .caption .chat-bubble{width:23px;height:23px;stroke:var(--chat-accent)}
+#meeting .caption .chat-action,#meeting .caption #sendMessage,#meeting .chat-emoji-list button{
+  display:inline-flex;align-items:center;justify-content:center;
+  flex:none;height:34px;width:34px;min-height:0;padding:0;margin:0;
+  box-shadow:none;color:var(--chat-sub);border:0;background:transparent;border-radius:50%;
+}
+#meeting .caption .chat-action:hover,#meeting .caption .chat-action[aria-expanded=true],#meeting .chat-emoji-list button:hover{
+  color:var(--chat-accent);background:#604af215;
+}
+#meeting .caption .chat-action[aria-pressed=true]{color:var(--chat-accent)}
+#meeting .caption .chat-action[aria-pressed=true] .chat-save{fill:currentColor}
+#meeting .caption :is(button,select):focus-visible{outline:2px solid var(--chat-accent);outline-offset:1px}
+#meeting .caption .chat-languages{
+  display:flex;flex:none;align-items:center;gap:9px;min-height:37px;
+  font:600 13px/1.33 Onest,"Microsoft YaHei",sans-serif;
+  background:var(--chat-tint);color:#523dd6;padding:8px 14px;border-radius:16px;
+}
+#meeting .caption .chat-languages .chat-swap{width:16px;height:16px}
+#meeting .caption .chat-languages span{overflow-wrap:anywhere}
+#meeting .caption #captionPhase:empty,#meeting .caption #conversationHistoryActions:not(:has(button:not([hidden]))){display:none}
+#meeting .caption #captionPhase,#meeting .caption #conversationVoiceStatus{
+  flex:none;font-size:12px;line-height:1.4;background:#f7f6ff;border:0;color:#51487e;
+  margin:0;padding:8px 10px;border-radius:12px;max-height:20%;overflow:auto;overflow-wrap:anywhere;
+}
+#meeting .caption #conversationHistoryActions button{
+  width:100%;padding:4px 10px;border:0;background:#f5f4ff;border-radius:12px;
+  color:#513cce;font-size:13px;margin:0;min-height:32px;
+}
+#meeting .caption #conversationLatest{
+  position:absolute;left:50%;bottom:calc(63px + var(--chat-space));transform:translateX(-50%);
+  width:max-content;max-width:94%;background:var(--chat-accent);font-size:13px;
+}
+#meeting .caption #conversationLog{
+  display:flex;min-height:0;flex:1;flex-direction:column;gap:7px;
+  background:none;border:none;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;
+  scrollbar-color:#d9d5f1 transparent;overscroll-behavior:contain;overflow-anchor:none;
+  margin:0 -4px;padding:0 4px;border-radius:0;
+}
+#meeting .caption .conversation-empty{
+  display:none;margin:auto;max-width:25ch;font-size:14px;line-height:1.55;
+  padding:0;text-align:center;color:var(--chat-sub);
+}
+#meeting:not(.captions-hidden) #conversationLog:not(.saved-only,:has(.conversation-message)) .conversation-empty:first-child,
+#meeting.captions-hidden #conversationLog:not(.saved-only,:has(.chat-typed)) .captions-paused,
+#meeting:not(.captions-hidden) #conversationLog.saved-only:not(:has(.chat-saved)) .no-saved,
+#meeting.captions-hidden #conversationLog.saved-only:not(:has(.chat-saved.chat-typed)) .no-saved{display:block}
+#meeting .caption .conversation-message{
+  flex:none;padding:11px 10px 12px;width:100%;max-width:none;margin:0;
+  background:transparent;box-shadow:none;border:none;border-radius:18px;
+}
+#meeting:not(.captions-hidden) #conversationLog:not(.saved-only):has(.conversation-message:nth-of-type(4)) .conversation-message{
+  margin-block:auto;
+}
+#meeting .caption #conversationLog.saved-only .conversation-message:not(.chat-saved),
+#meeting.captions-hidden .caption .conversation-message:not(.chat-typed),
+#meeting.captions-hidden .caption .chat-languages{display:none}
+#meeting .caption .conversation-author{
+  display:flex;align-items:center;flex-wrap:nowrap;gap:8px;min-width:0;
+  font-size:13px;line-height:1.4;color:var(--chat-ink);
+}
+#meeting .caption .conversation-author strong{
+  min-width:0;font-weight:650;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+}
+#meeting .caption .conversation-author time{
+  flex:none;font-size:12px;margin:0;color:var(--chat-sub);font-variant-numeric:tabular-nums;
+}
+#meeting .caption .chat-avatar{
+  display:grid;place-items:center;flex:none;width:27px;height:27px;background:#e4dcff;color:#5a3aa4;
+  font:600 14px Onest,"Microsoft YaHei",sans-serif;border-radius:50%;
+}
+#meeting .caption .from-student .chat-avatar{background:#d9ebff;color:#225991}
+#meeting .caption .save-entry{width:28px;height:28px;margin:-1px -5px -1px auto}
+#meeting .caption .chat-wave,#meeting .caption .save-entry .chat-save{width:16px;height:16px}
+#meeting .caption .conversation-author .chat-wave{display:none;color:var(--chat-accent)}
+#meeting .caption .conversation-message:last-child:not(.conversation-gap),
+#meeting .caption .conversation-provisional{background:var(--chat-tint)}
+#meeting .caption .conversation-message:last-child:not(.chat-typed,.conversation-gap) .chat-wave,
+#meeting .caption .conversation-provisional .chat-wave{display:block}
+#meeting .caption .conversation-provisional .save-entry{display:none}
+#meeting .caption :is(.conversation-primary,.conversation-original,.conversation-message>small){
+  margin:5px 0 0 35px;padding:0;letter-spacing:-.18px;overflow-wrap:anywhere;
+  border:none;white-space:pre-wrap;line-height:1.4;
+}
+#meeting .caption .conversation-primary{font-size:var(--caption-font,18px);font-weight:550;color:var(--chat-ink)}
+#meeting .caption .conversation-original{
+  font-size:max(14px,calc(var(--caption-font,18px) * .86));color:var(--chat-sub);font-weight:450;
+}
+#meeting .caption .conversation-message:last-child .conversation-primary{font-weight:650}
+#meeting .caption .conversation-message>small{font-size:12px;color:#605c7a;line-height:1.4}
+#meeting .caption .conversation-gap .conversation-primary{font-size:14px;color:#8b5021}
+#meeting .caption .conversation-provisional{opacity:1;border:1px dashed #bcaffc}
+#meeting .caption .chat-composer{
+  display:flex;align-items:center;gap:3px;padding:6px;flex:none;margin:0;
+  border:1px solid transparent;border-radius:25px;background:#f4f4fb;
+}
+#meeting .caption .chat-composer:focus-within{border-color:#9083ef}
+#meeting .caption #message{
+  flex:1;min-width:0;width:100%;margin:0;padding:5px 1px;outline:none;
+  height:auto;min-height:31px;max-height:92px;resize:none;field-sizing:content;
+  border:0;border-radius:0;box-shadow:none;font-size:14px;line-height:1.5;background:none;
+  color:var(--chat-ink);font-family:inherit;
+}
+#meeting .caption #message::placeholder{color:#69687c}
+#meeting .caption #sendMessage{background:var(--chat-accent);color:#fff;width:36px;height:36px}
+#meeting .caption #sendMessage:hover{background:#5037ce}
+#meeting .caption :is(.caption-tools,.chat-emoji-list){
+  position:absolute;left:var(--chat-space);right:var(--chat-space);z-index:4;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+  gap:7px;padding:13px;border:1px solid #e4e2f6;border-radius:19px;
+  background:white;box-shadow:0 8px 34px #251c5a26;overflow:auto;
+}
+#meeting .caption .caption-tools{
+  top:calc(38px + var(--chat-space));max-height:calc(100% - 65px);
+}
+#meeting .caption .caption-tools label{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin:0;font-size:14px;font-weight:550;width:100%;
+}
+#meeting .caption .caption-tools :is(button,select){
+  display:block;font:550 13px Onest,"Microsoft YaHei",sans-serif;
+  border-radius:10px;color:var(--chat-ink);background:#f5f4ff;padding:8px;
+  min-height:36px;margin:0;border:0;
+}
+#meeting .caption .caption-tools button{flex:1 1 auto}
+#meeting .caption .caption-tools select{flex:1;max-width:53%}
+#meeting .caption .caption-tools button:hover{background:#ebe8fe}
+#meeting .caption .chat-emoji-list{bottom:calc(56px + var(--chat-space));padding:7px;gap:2px;max-height:60%}
+#meeting .caption .chat-emoji-list button{font-size:20px}
+@media(max-height:660px),(max-width:800px){
+  #meeting .caption{--chat-space:12px;gap:6px;border-radius:22px}
+  #meeting .caption .chat-languages{padding:6px 10px;min-height:31px}
+  #meeting .caption .conversation-message{padding:7px}
+  #meeting .caption .chat-composer{padding:3px}
+  #meeting .caption #conversationVoiceStatus{padding:4px 8px;max-height:15%}
+  #meeting .caption #message{max-height:56px}
+}
+@media(max-height:460px){
+  #meeting .caption .chat-languages{display:none}
+}
