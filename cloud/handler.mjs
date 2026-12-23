@@ -1,3 +1,4 @@
+import {supportedLanguage} from './languages.mjs';
 import {createSonioxRelay} from './soniox-relay.mjs';
 import {createASRRelay} from './asr-relay.mjs';
 import {createTranslationRelay} from './translation-relay.mjs';
@@ -7,7 +8,7 @@ import {promisify} from 'node:util';
 const scrypt=promisify(scryptCallback),id=()=>randomBytes(24).toString('hex'),hash=s=>createHash('sha256').update(s).digest('hex');
 const fail=(code,message)=>{throw Object.assign(new Error(message),{status:code})};
 const clean=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
-const language=v=>['pt','en','es','zh'].includes(v)?v:'pt';
+const language=v=>supportedLanguage(v)?v:'pt';
 const cursor=v=>typeof v==='string'&&/^\d{1,19}$/.test(v)?v:'0';
 const iso=v=>v?new Date(v).toISOString():null;
 async function body(req){if(req.body&&typeof req.body==='object'){if(JSON.stringify(req.body).length>100000)fail(413,'Dados muito grandes.');return req.body}if(typeof req.body==='string'){if(req.body.length>100000)fail(413,'Dados muito grandes.');return JSON.parse(req.body)}let chunks=[],size=0;for await(const c of req){size+=c.length;if(size>100000)fail(413,'Dados muito grandes.');chunks.push(c)}try{return JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{fail(400,'Dados inválidos.')}}
@@ -34,7 +35,7 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
    if(route==='me'){const u=await authUser();send({name:u.name,email:u.email});return}
    if(route==='rooms'&&req.method==='POST'){
     const u=await authUser(),b=await body(req),roomId=id(),memberId=id(),token=id();
-    if(b.targetLanguage!==undefined&&!['pt','en','es','zh'].includes(b.targetLanguage))fail(400,'Idioma de tradução inválido.');
+    if(b.targetLanguage!==undefined&&!supportedLanguage(b.targetLanguage))fail(400,'Idioma de tradução inválido.');
     await query("WITH r AS (INSERT INTO ag_rooms(id,owner_id,title,student_language) VALUES($1,$2,$3,$8) RETURNING id),p AS (INSERT INTO ag_participants(id,room_id,name,language,role,status,token_hash) SELECT $4,r.id,$5,$6,'teacher','accepted',$7 FROM r RETURNING room_id) INSERT INTO ag_events(room_id,type) SELECT room_id,'members' FROM p",[roomId,u.id,clean(b.title,100)||'Aula Global',memberId,clean(b.name,60)||u.name,language(b.language),hash(token),b.targetLanguage||null]);
     const state=await roomState(roomId,memberId);send({roomId,token,...state});return;
    }
@@ -105,7 +106,7 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
     const b=await body(req);if(typeof b.text!=='string'||!b.text.trim())fail(400,'Informe um texto para traduzir.');if(b.text.length>2000)fail(413,'Texto muito grande para traduzir.');
     const assigned=await query("SELECT language,role FROM ag_participants WHERE room_id=$1 AND status='accepted' ORDER BY id",[roomId]);
     const teacherLanguage=assigned.find(p=>p.role==='teacher')?.language||'pt',studentLanguage=room.student_language||assigned.find(p=>p.role==='student')?.language||'en';
-    if(!['pt','en','es','zh'].includes(b.source)||![teacherLanguage,studentLanguage].includes(b.source))fail(400,'Idioma de origem incompatível com a aula.');
+    if(!supportedLanguage(b.source)||![teacherLanguage,studentLanguage].includes(b.source))fail(400,'Idioma de origem incompatível com a aula.');
     const rate=(await query("INSERT INTO ag_rate_limits(key,window_start,count) VALUES($1,now(),1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN 1 ELSE ag_rate_limits.count+1 END,window_start=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN now() ELSE ag_rate_limits.window_start END RETURNING count",[hash('translate:'+member.id)]))[0];
     if(rate.count>90)fail(429,'Muitos pedidos de tradução. Aguarde um momento.');
     const target=b.source===member.language?([teacherLanguage,studentLanguage].find(value=>value!==b.source)||member.language):member.language;

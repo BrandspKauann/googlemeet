@@ -35,7 +35,7 @@
     'Seu nome':'您的姓名','· para criar conta':'· 注册时填写','Como você se chama?':'请输入您的姓名','E-mail':'邮箱','Senha':'密码','Sua senha':'请输入密码',
     'Mostrar senha':'显示密码','Ocultar senha':'隐藏密码','Entrar →':'登录 →','Criar conta':'注册账号','Seu nome nesta aula':'本堂课显示的姓名',
     'Título da aula':'课程名称','Idiomas da aula':'课堂语言','Você configura. O aluno só precisa entrar.':'由您设置，学生只需加入。',
-    'Idioma da professora':'老师使用的语言','Traduzir para / idioma do aluno':'翻译为／学生使用的语言','Português':'葡萄牙语','English':'英语','Español':'西班牙语','中文 — Mandarim':'中文（普通话）',
+    'Idioma da professora':'老师使用的语言','Traduzir para / idioma do aluno':'翻译为／学生使用的语言',"ไทย — Tailandês":"泰语","Русский — Russo":"俄语","日本語 — Japonês":"日语","Français — Francês":"法语","한국어 — Coreano":"韩语","粵語 — Cantonês (API: chinês)":"粤语（API：中文）","Cantonês usa o reconhecimento chinês da Soniox; a escrita devolvida pode ser chinês padrão.":"粤语使用 Soniox 的中文识别，返回的文字可能为标准中文。",'Português':'葡萄牙语','English':'英语','Español':'西班牙语','中文 — Mandarim':'中文（普通话）',
     'As respostas do aluno voltam traduzidas para o seu idioma.':'学生的回答会翻译成您的语言。','Criar sala →':'创建课堂 →',
     'VOCÊ RECEBEU UM CONVITE':'您收到了一份邀请','Entrar na aula':'加入课堂','Informe seu nome. Sua professora cuidou do resto.':'填写姓名即可，老师已完成其他设置。',
     'Como podemos chamar você?':'请输入您的称呼','Pedir para entrar →':'申请加入 →','SUA SALA DE AULA':'您的课堂','Conectando…':'正在连接…',

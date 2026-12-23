@@ -11,11 +11,11 @@ CREATE TABLE IF NOT EXISTS ag_rooms (
  started_at timestamptz NOT NULL DEFAULT now(), ended_at timestamptz,
  end_requested_at timestamptz, end_deadline timestamptz
 );
-ALTER TABLE ag_rooms ADD COLUMN IF NOT EXISTS student_language text CHECK (student_language IN ('pt','en','es','zh'));
+ALTER TABLE ag_rooms ADD COLUMN IF NOT EXISTS student_language text CHECK (student_language IN ('pt','en','es','zh','th','ru','ja','fr','ko','yue'));
 ALTER TABLE ag_rooms ADD COLUMN IF NOT EXISTS lesson_settings jsonb NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS ag_participants (
  id text PRIMARY KEY, room_id text NOT NULL REFERENCES ag_rooms(id), name text NOT NULL,
- language text NOT NULL CHECK (language IN ('pt','en','es','zh')),
+ language text NOT NULL CHECK (language IN ('pt','en','es','zh','th','ru','ja','fr','ko','yue')),
  role text NOT NULL CHECK (role IN ('teacher','student')),
  status text NOT NULL CHECK (status IN ('accepted','pending','rejected')),
  token_hash text NOT NULL UNIQUE, online boolean NOT NULL DEFAULT true,
@@ -41,3 +41,9 @@ CREATE INDEX IF NOT EXISTS ag_events_room_seq_idx ON ag_events(room_id,seq);
 CREATE TABLE IF NOT EXISTS ag_rate_limits (
  key text PRIMARY KEY, window_start timestamptz NOT NULL, count integer NOT NULL
 );
+
+-- Widen only language validation; existing rooms, participants and ciphertext stay intact.
+ALTER TABLE ag_rooms DROP CONSTRAINT IF EXISTS ag_rooms_student_language_check;
+ALTER TABLE ag_rooms ADD CONSTRAINT ag_rooms_student_language_check CHECK (student_language IN ('pt','en','es','zh','th','ru','ja','fr','ko','yue'));
+ALTER TABLE ag_participants DROP CONSTRAINT IF EXISTS ag_participants_language_check;
+ALTER TABLE ag_participants ADD CONSTRAINT ag_participants_language_check CHECK (language IN ('pt','en','es','zh','th','ru','ja','fr','ko','yue'));
