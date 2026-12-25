@@ -46,3 +46,14 @@ test('a reconnected peer can restart its revision counter without stale captions
  const s=setup(),p={kind:'draft',turnId:'old-session',revision:80,language:'pt',target:'zh',text:'Antes'};
  s.manager.receive(s.student,p);s.manager.resetPeer(s.student.id);assert.equal(s.manager.has('student'),false);s.manager.receive(s.student,{...p,turnId:'new-session',revision:1,text:'Depois'});assert.equal(s.shown.at(-1).text,'Depois');s.manager.close();
 });
+
+test('Soniox can replace stale translations and withdraw a rejected preview on both ends',()=>{
+ const a=setup(),b=setup();
+ for(const [text,tr] of [['你好','Olá'],['你好啊',''],['',''],['圣诞节','Natal']]){
+  a.manager.supplied(text,tr,'a');b.manager.receive(a.me,a.sent.at(-1));
+ }
+ for(const side of [a,b]){
+  assert.equal(side.shown[1].translated,'');assert.equal(side.restored.length,1);
+  assert.equal(side.shown.at(-1).translated,'Natal');side.manager.close();
+ }
+});

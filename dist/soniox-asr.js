@@ -25,12 +25,45 @@
   return {observe,signal};
  }
 
+ // Detect short clause loops independently in each stream. A translation
+ // can repeat even while the source is advancing normally.
+ function compactClauses(value,source){
+  const clauses=value.match(/[^。！？!?，,、；;….\n]+[。！？!?，,、；;….\n]*|[。！？!?，,、；;….\n]+/gu)||[];
+  const keys=clauses.map(c=>c.replace(/[。！？!?，,、；;….\s]+$/gu,'').trim().toLowerCase());
+  const counts=new Map(),seen=new Set();
+  for(const k of keys)if(/^[\p{L} ]{1,18}$/u.test(k))counts.set(k,(counts.get(k)||0)+1);
+  let result='';
+  for(let i=0;i<keys.length;){
+   let j=i+1;
+   const k=keys[i];
+   while(j<keys.length&&keys[j]===k)j++;
+   const total=counts.get(k)||0;
+   const shortReply=/^(sim|certo|isso|hum|yes|对|對|是|好|嗯|唔|呃)$/u.test(k);
+   if(total&&((shortReply&&j-i>=3)||total>=5)){
+    const unsupported=source!==undefined&&/^(sim|certo|isso|hum|yes)$/u.test(k)&&!/[对對是嗯好行可没沒]/u.test(source);
+    if(!unsupported&&(total<5||!seen.has(k)))result+=clauses[i];
+    seen.add(k);
+   }else result+=clauses.slice(i,j).join('');
+   i=j;
+  }
+  return result.trim();
+ }
+
  // Only standalone hesitation clauses qualify. Keep words, quotes and examples intact.
  function cleanMandarin(text,translation,signal,final){
+  if(signal==='silent')return null;
+  const confirmations=/^(?:对的?|對的?|是的?|好[的啊]?|嗯+|唔+|呃+|没错|沒錯|行)$/u;
+  const words=text.split(/[\s。！？!?，,、；;….]+/u).filter(Boolean);
+  if(words.length&&words.every(w=>confirmations.test(w))){
+   if(signal==='quiet'||!final||words.length>=3)return null;
+  }
+  if(/^(?:对|對|是|好){3,}[。！!]*$/u.test(text))return null;
+  const beforeCompact=text;
+  text=compactClauses(text);
+  translation=compactClauses(translation,text);
   const parts=text.split(/(?<=[。！？!?，,、；;….\n])/u);
   const filler=part=>/^\s*[嗯唔呃][嗯唔呃\s。！？!?，,、；;….]*$/u.test(part);
-  const hesitations=parts.filter(filler).join('').match(/[嗯唔呃]/gu)?.length||0;
-  if(signal==='silent')return null;
+  const hesitations=beforeCompact.split(/(?<=[。！？!?，,、；;….\n])/u).filter(filler).join('').match(/[嗯唔呃]/gu)?.length||0;
   if(!hesitations)return {text,translation};
   const rest=parts.filter(p=>!filler(p)).join('').trim();
   const alone=!/[\p{L}\p{N}]/u.test(rest);
@@ -47,7 +80,7 @@
  // Final tokens append once; provisional tokens are replaced on each response.
  function accumulator(emit,preview,expectTranslation=true,activity){
   let original='',translated='',turn=1,originalEnded=false,translationEnded=false;
-  let start,end;
+  let start,end,visible=false;
   function filter(text,translation,final,from,to){
    return activity?cleanMandarin(text,translation,activity.signal(from,to),final):{text,translation};
   }
@@ -55,7 +88,7 @@
    if(!original.trim()||(!force&&(!originalEnded||(expectTranslation&&!translationEnded))))return;
    const result=filter(original.trim(),translated.trim(),true,start,end);
    if(result)emit(result.text,{turn,translation:result.translation});
-   turn++;original=translated='';originalEnded=translationEnded=false;start=end=undefined;
+   visible=false;turn++;original=translated='';originalEnded=translationEnded=false;start=end=undefined;
   }
   function push(data){
    let interimOriginal='',interimTranslation='',draftStart,draftEnd;
@@ -71,7 +104,8 @@
    }
    const text=(original+interimOriginal).trim(),translation=(translated+interimTranslation).trim();
    const draft=text&&filter(text,translation,false,start??draftStart,draftEnd??end);
-   if(draft)preview({...draft,turn});
+   if(draft){preview({...draft,turn});visible=true;}
+   else if(visible&&activity){preview({text:'',translation:'',turn});visible=false;}
    // End markers may be untagged and follow translation in the same response.
    if(originalEnded&&translated&&!interimTranslation)translationEnded=true;
    flush(!!data.finished);if((original.length+translated.length)>12000)throw Error('Trecho de fala muito longo. Desligue o microfone para salvar.');

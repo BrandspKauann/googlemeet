@@ -13,7 +13,7 @@
    if(closed||done.has(member.id+':'+packet.turnId))return;
    const previous=drafts.get(member.id);if(packet.revision<(latest.get(member.id)||0)&&previous?.turnId!==packet.turnId)return;latest.set(member.id,Math.max(latest.get(member.id)||0,packet.revision));
    if(previous&&previous.turnId===packet.turnId&&previous.revision>packet.revision){if(packet.translated&&packet.revision>(previous.translationRevision||0)){previous.translated=packet.translated;previous.translationSource=packet.text;previous.translationRevision=packet.revision;render(member,previous);}return;}
-   clearTimer(previous?.timer);const inherited=previous?.turnId===packet.turnId?{translated:previous.translated,translationSource:previous.translationSource,translationRevision:previous.translationRevision}:{};const draft={...inherited,...packet,...(packet.translated?{translationSource:packet.text,translationRevision:packet.revision}:{}),member,timer:setTimer(()=>{if(drafts.get(member.id)===draft){drafts.delete(member.id);restore(member);}},20000)};drafts.set(member.id,draft);render(member,draft);
+   clearTimer(previous?.timer);const inherited=previous?.turnId===packet.turnId?{translated:previous.translated,translationSource:previous.translationSource,translationRevision:previous.translationRevision}:{};const draft={...inherited,...packet,...(packet.translated!==undefined?{translationSource:packet.text,translationRevision:packet.revision}:{}),member,timer:setTimer(()=>{if(drafts.get(member.id)===draft){drafts.delete(member.id);restore(member);}},20000)};drafts.set(member.id,draft);render(member,draft);
   }
   let revision=0;
   function packet(text,turnId,kind='draft'){const me=self();return {kind,text,turnId,revision:++revision,language:me.language,target:target(me.language)};}
@@ -23,7 +23,18 @@
    catch{}finally{busy=false;pump();}
   }
   function preview(text,turnId){if(closed||!text?.trim())return;const draft=packet(text.slice(-500),turnId);show(self(),draft);send(draft);pending=draft;pump();}
-  function supplied(text,translated,turnId){if(closed||!text?.trim())return;const draft={...packet(text.slice(-2000),turnId),...(translated?{translated}:{} )};show(self(),draft);send(draft);}
+  function retract(member,p){
+   const old=drafts.get(member.id);
+   if(old?.turnId!==p.turnId||old.revision>=p.revision)return;
+   clearTimer(old.timer);drafts.delete(member.id);latest.set(member.id,p.revision);restore(member);
+  }
+  function supplied(text,translated,turnId){
+   if(closed)return;
+   if(text===''){const p=packet('',turnId,'retract');retract(self(),p);send(p);return;}
+   if(!text?.trim())return;
+   const draft={...packet(text.slice(-2000),turnId),translated:translated||''};
+   show(self(),draft);send(draft);
+  }
   function seal(turnId){sealed.add(turnId);if(pending?.turnId===turnId)pending=null;}
   function settled(turnId){sealed.delete(turnId);pump();}
   function final(text,turnId){
@@ -31,8 +42,9 @@
    Promise.resolve(translate(draft.language,draft.target,text)).then(translated=>{if(!closed)send({...draft,kind:'final-translation',translated});}).catch(()=>{if(!closed)send({...draft,kind:'failed'});}).finally(()=>{finalizing--;pump();});
   }
   function receive(member,p){
-   if(closed||!p||typeof p.turnId!=='string'||p.turnId.length>100||!Number.isSafeInteger(p.revision)||p.revision<1||p.language!==member.language||p.target!==target(member.language)||typeof p.text!=='string'||p.text.length>2000||!['draft','final-wait','final-translation','failed'].includes(p.kind))return;
+   if(closed||!p||typeof p.turnId!=='string'||p.turnId.length>100||!Number.isSafeInteger(p.revision)||p.revision<1||p.language!==member.language||p.target!==target(member.language)||typeof p.text!=='string'||p.text.length>2000||!['draft','retract','final-wait','final-translation','failed'].includes(p.kind))return;
    if(p.translated!==undefined&&(typeof p.translated!=='string'||p.translated.length>3500))return;
+   if(p.kind==='retract'){retract(member,p);return;}
    if(p.kind==='failed'){const entry=cache.get(key(p.language,p.target,p.text));entry?.reject?.(Error('Tradução provisória indisponível.'));if(entry?.remote){clearTimer(entry.timer);cache.delete(key(p.language,p.target,p.text));}return;}
    if(p.translated)remember(p.language,p.target,p.text,p.translated);
    if(p.kind==='final-wait'){expect(p.language,p.target,p.text);return;}

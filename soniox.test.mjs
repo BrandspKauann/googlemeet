@@ -71,3 +71,26 @@ test('repeating Mandarin fillers are removed on both sides without losing adjace
  assert.equal(s.texts[0].t,'不是。第二声。');assert.equal(s.texts[0].m.translation,'Não. Um segundo tom.');
  assert.equal(s.texts[1].t,'“嗯”是什么意思？');assert.equal(s.texts[1].m.translation,'O que significa “hum”?');s.api.abort();
 });
+
+test('Mandarin translation loops are cleaned independently of a progressing original',async t=>{
+ const s=harness();s.config.language='zh';await s.api.start({},s.config);t.after(()=>s.api.abort());
+ s.nodes[0].port.onmessage({data:new Float32Array(3200).fill(.05)});
+ const ws=s.sockets[0],source='对。圣诞节。圣诞节。好，好，那我们再回忆一下上一课。';
+ for(const final of [false,true])ws.message({tokens:[token(source,final),token('Sim. '.repeat(18)+'Isso. Natal. Sim. Sim. Natal. '+'Sim. '.repeat(12)+'Certo. Vamos revisar.',final,'translation'),...(final?[token('<end>')]:[])]});
+ await tick();
+ for(const value of [s.previews[0].translation,s.texts[0].m.translation]){
+  assert.equal(value,'Sim. Isso. Natal. Natal. Certo. Vamos revisar.');
+ }
+ assert.equal(s.texts[0].t,source);
+ ws.message({tokens:[token('圣诞节。'),token('Sim. Sim. Sim. Natal.',true,'translation'),token('<end>')]});
+ await tick();assert.equal(s.texts[1].m.translation,'Natal.');
+});
+test('quiet acknowledgements and noisy loops disappear, spoken yes and normal repetition survive',async t=>{
+ const s=harness();s.config.language='zh';await s.api.start({},s.config);t.after(()=>s.api.abort());
+ const send=(a,b)=>s.sockets[0].message({tokens:[token(a),token(b,true,'translation'),token('<end>')]});
+ s.nodes[0].port.onmessage({data:new Float32Array(3200).fill(.0008)});
+ send('对。','Sim.');
+ s.nodes[0].port.onmessage({data:new Float32Array(3200).fill(.06)});
+ send('对。'.repeat(20),'Sim. '.repeat(20));send('对。','Sim.');send('再来，再来！','De novo, de novo!');
+ await tick();assert.deepEqual(s.texts.map(x=>x.m.translation),['Sim.','De novo, de novo!']);
+});
