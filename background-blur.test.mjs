@@ -51,3 +51,22 @@ test('intensity changes live without replacing the output track or restarting pr
  await s.button.onclick();assert.equal(s.controls.hidden,true);
  s.window.backgroundBlur.detach();
 });
+
+test('blur downsamples only the background and preserves the camera resolution through format changes',async()=>{
+ const frames=[[1920,1080],[1280,720]].map(([displayWidth,displayHeight])=>({displayWidth,displayHeight,close(){}}));
+ const outputs=[],inputs=[];
+ class Canvas{
+  constructor(width,height){Object.assign(this,{width,height})}
+  getContext(){return {clearRect(){},drawImage(){},putImageData(){},createImageData:()=>({data:new Uint8ClampedArray(4)})}}
+ }
+ const model={getLabels:()=>['person'],close(){},segmentForVideo(input,now,cb){
+  inputs.push([input.width,input.height]);cb({confidenceMasks:[{width:1,height:1,getAsFloat32Array:()=>[1]}]});
+ }};
+ const context={self:{postMessage(){}},performance,OffscreenCanvas:Canvas,VideoFrame:class{constructor(canvas){outputs.push([canvas.width,canvas.height])}close(){}},
+  FilesetResolver:{forVisionTasks:async()=>({})},ImageSegmenter:{createFromOptions:async()=>model}};
+ const worker=fs.readFileSync('browser-beauty/background-worker.js','utf8');
+ vm.runInNewContext(worker.slice(worker.indexOf('let stopped=')),context);
+ await context.run({readable:{getReader:()=>({read:async()=>frames.length?{value:frames.shift()}:{done:true},cancel:async()=>{}})},writable:{getWriter:()=>({write:async()=>{},abort:async()=>{}})}});
+ assert.deepEqual(inputs,[[960,540],[960,540]]);
+ assert.deepEqual(outputs,[[1920,1080],[1280,720]]);
+});

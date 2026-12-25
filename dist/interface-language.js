@@ -212,6 +212,7 @@
   const protectedContent='script,style,svg,textarea,[data-user-content=true],.conversation-author strong,#transcript,#caption[data-user-content],#studentCaption[data-user-content],#original,#studentOriginal,#captionSpeaker,#studentCaptionSpeaker,#selfName,#selfLabel,#selfInitial,#meetingTitle,#joinTitle,#sessionTitle[data-user-content],.tilelabel,.bubble-name,.bubble-avatar,.avatar,#interfaceLanguage,#meetingInterfaceLanguage';
   function translate(text){
     if(dictionary[text])return dictionary[text];
+    if(text.startsWith('Vídeo recebido: '))return '接收视频分辨率：'+text.slice('Vídeo recebido: '.length);
     const quality=text.match(/^Câmera em (\d+) × (\d+)(?: · (\d+) fps)?\. A qualidade recebida também depende da conexão\.$/);if(quality)return '摄像头 '+quality[1]+' × '+quality[2]+(quality[3]?' · '+quality[3]+' fps':'')+'。接收画质也取决于网络连接。';
     const cost=text.match(/^Total confirmado: (.+) · (\d+) sessão\(ões\) · (\d+) min de áudio\.(.*)$/);if(cost)return '已确认费用：'+cost[1]+' · '+cost[2]+' 个会话 · '+cost[3]+' 分钟音频。'+(cost[4]?'查询为部分结果，请查看 Soniox 控制台。':'');
     const beautyProgress=text.match(/^(?:Reinstalando filtro|Baixando recursos do filtro): (\d+)%$/);if(beautyProgress)return '正在安装美颜资源：'+beautyProgress[1]+'%';

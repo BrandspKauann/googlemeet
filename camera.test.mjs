@@ -20,3 +20,29 @@ test('an unavailable selected camera reports the failure without opening the def
  await assert.rejects(s.context.toggleCamera(),/selected camera missing/);
  assert.equal(s.calls.length,1);assert.equal(s.calls[0].video.deviceId.exact,device);assert.equal(s.context.rawCameraStream,null);assert.equal(s.attrs['aria-pressed'],'false');
 });
+
+test('student starts at Full HD, can switch to HD, and keeps a separate preference from the teacher',async()=>{
+ const nodes=new Map();
+ const element=()=>({setAttribute(){},after(){},append(){},querySelectorAll(){return []}});
+ const get=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id)};
+ const document={createElement:element,getElementById:get,querySelector:()=>({append(){}}),body:element()};
+ let saved=JSON.stringify({camera:'external',quality:'hd'});
+ const load=()=>{
+  const window={};
+  vm.runInNewContext(fs.readFileSync('dist/meeting-devices.js','utf8'),{document,window,navigator:{},localStorage:{getItem:()=>saved,setItem:(_,data)=>saved=data}});
+  return window.meetingDevices;
+ };
+ const devices=load();
+ const sync=role=>devices.sync({you:{role,status:'accepted'}});
+ sync('teacher');assert.equal(devices.videoConstraints().width.ideal,1280);
+ sync('student');assert.equal(devices.preferDetail(),true);const c=devices.videoConstraints();
+ assert.equal(c.width.ideal,1920);assert.equal(c.height.ideal,1080);assert.equal(c.deviceId.exact,'external');
+ assert.equal(devices.fallbackVideo().deviceId.exact,'external');
+ await get('cameraQuality').onchange({target:{value:'hd'}});
+ assert.equal(devices.videoConstraints().width.ideal,1280);assert.equal(devices.preferDetail(),false);
+ sync('teacher');await get('cameraQuality').onchange({target:{value:'fullhd'}});
+ const reloaded=load();reloaded.sync({you:{role:'student',status:'accepted'}});
+ assert.equal(reloaded.videoConstraints().width.ideal,1280);
+ reloaded.sync({you:{role:'teacher',status:'accepted'}});
+ assert.equal(reloaded.videoConstraints().width.ideal,1920);
+});

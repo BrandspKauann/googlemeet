@@ -17,8 +17,19 @@ async function run({readable,writable,intensity:initialIntensity}){
  while(!stopped){
   const {done,value:frame}=await reader.read();if(done)break;
   try{
-   if(!input){const ratio=Math.min(1,960/frame.displayWidth,720/frame.displayHeight);width=Math.max(2,Math.round(frame.displayWidth*ratio));height=Math.max(2,Math.round(frame.displayHeight*ratio));input=new OffscreenCanvas(width,height);source=input.getContext('2d',{alpha:false});output=new OffscreenCanvas(width,height);ctx=output.getContext('2d',{alpha:false});person=new OffscreenCanvas(width,height);personCtx=person.getContext('2d');mask=new OffscreenCanvas(width,height);maskCtx=mask.getContext('2d');}
-   source.drawImage(frame,0,0,width,height);const now=performance.now();
+   // Only segmentation and the blurred background need a smaller image.
+   // Keep the foreground at capture resolution, even after a camera format change.
+   if(width!==frame.displayWidth||height!==frame.displayHeight){
+    width=frame.displayWidth;height=frame.displayHeight;
+    const scale=Math.min(1,960/width,720/height);
+    input=new OffscreenCanvas(Math.round(width*scale),Math.round(height*scale));
+    source=input.getContext('2d',{alpha:false});
+    output=new OffscreenCanvas(width,height);ctx=output.getContext('2d',{alpha:false});
+    person=new OffscreenCanvas(width,height);personCtx=person.getContext('2d');
+    mask=new OffscreenCanvas(width,height);maskCtx=mask.getContext('2d');
+    lastDetection=-Infinity;
+   }
+   source.drawImage(frame,0,0,input.width,input.height);const now=performance.now();
    if(now-lastDetection>=100){
     segmenter.segmentForVideo(input,now,result=>{
      const confidence=result.confidenceMasks?.[personIndex]||result.confidenceMasks?.[0];if(!confidence)throw Error('O modelo não retornou a separação do fundo.');
@@ -29,7 +40,7 @@ async function run({readable,writable,intensity:initialIntensity}){
     });lastDetection=now;
    }
    if(!maskSmall)throw Error('Não foi possível preparar o fundo.');
-   personCtx.clearRect(0,0,width,height);personCtx.globalCompositeOperation='source-over';personCtx.drawImage(input,0,0);personCtx.globalCompositeOperation='destination-in';personCtx.drawImage(mask,0,0);personCtx.globalCompositeOperation='source-over';
+   personCtx.clearRect(0,0,width,height);personCtx.globalCompositeOperation='source-over';personCtx.drawImage(frame,0,0,width,height);personCtx.globalCompositeOperation='destination-in';personCtx.drawImage(mask,0,0);personCtx.globalCompositeOperation='source-over';
    const radius=Math.max(1,Math.round(width*(.001+.048*intensity/100)));ctx.filter=`blur(${radius}px)`;ctx.drawImage(input,-radius*2,-radius*2,width+radius*4,height+radius*4);ctx.filter='none';ctx.drawImage(person,0,0);
    const processed=new VideoFrame(output,{timestamp:frame.timestamp});try{await writer.write(processed);}finally{processed.close();}
    if(!ready){ready=true;self.postMessage({type:'ready'});}
