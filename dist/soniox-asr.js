@@ -1,9 +1,77 @@
 (() => {
+ // Keep only short energy measurements from the ASR copy. Never mute the call.
+ function mandarinActivity(){
+  const levels=new Float32Array(3000); // 60 seconds, 20 ms per measurement
+  let block=0,sum=0,size=0;
+  function observe(samples){
+   for(const sample of samples){
+    sum+=sample*sample;
+    if(++size===320){levels[block++%levels.length]=Math.sqrt(sum/size);sum=size=0;}
+   }
+  }
+  function signal(start,end){
+   const timed=Number.isFinite(start)&&Number.isFinite(end)&&end>start;
+   const first=timed?Math.floor(start/20):Math.max(0,block-60);
+   const last=timed?Math.ceil(end/20):block;
+   if(first<block-levels.length||first>=block||last>block+2)return 'unknown';
+   let peak=0,active=0;
+   for(let i=Math.max(0,first);i<Math.min(last,block);i++){
+    const level=levels[i%levels.length];peak=Math.max(peak,level);
+    if(level>=.003)active++;
+   }
+   if(timed&&peak<.0001&&last-first>=3)return 'silent';
+   return active>=2?'voice':'quiet';
+  }
+  return {observe,signal};
+ }
+
+ // Only standalone hesitation clauses qualify. Keep words, quotes and examples intact.
+ function cleanMandarin(text,translation,signal,final){
+  const parts=text.split(/(?<=[。！？!?，,、；;….\n])/u);
+  const filler=part=>/^\s*[嗯唔呃][嗯唔呃\s。！？!?，,、；;….]*$/u.test(part);
+  const hesitations=parts.filter(filler).join('').match(/[嗯唔呃]/gu)?.length||0;
+  if(signal==='silent')return null;
+  if(!hesitations)return {text,translation};
+  const rest=parts.filter(p=>!filler(p)).join('').trim();
+  const alone=!/[\p{L}\p{N}]/u.test(rest);
+  // Hold a single acknowledgement for confirmation. Never stream a loop of filler.
+  if(alone){
+   if(!final||hesitations>1||signal!=='voice')return null;
+   return {text,translation};
+  }
+  if(hesitations===1&&signal!=='quiet')return {text,translation};
+  const cleaned=translation.replace(/(^|[.!?…。！？,，;；]\s*|\s+)(?:(?:h+u?m+|um{2,}|u+h+|[嗯唔呃]+)(?:[.!?…。！？,，;；]+\s*|\s+|$))+/giu,'$1').trim();
+  return {text:rest,translation:cleaned};
+ }
+
  // Final tokens append once; provisional tokens are replaced on each response.
- function accumulator(emit,preview,expectTranslation=true){let original='',translated='',turn=1,originalEnded=false,translationEnded=false;
-  function flush(force=false){if(!original.trim())return;if(!force&&(!originalEnded||(expectTranslation&&!translationEnded)))return;emit(original.trim(),{turn:turn++,translation:translated.trim()});original=translated='';originalEnded=translationEnded=false;}
-  function push(data){let interimOriginal='',interimTranslation='';for(const t of data.tokens||[]){const isTranslation=t.translation_status==='translation';if(t.text==='<end>'||t.text==='<fin>'){if(t.is_final){if(isTranslation)translationEnded=true;else originalEnded=true;}continue;}if(typeof t.text!=='string'||/^<[^>]+>$/.test(t.text))continue;if(t.is_final){if(isTranslation)translated+=t.text;else original+=t.text;}else if(isTranslation)interimTranslation+=t.text;else interimOriginal+=t.text;}
-   const text=(original+interimOriginal).trim(),translation=(translated+interimTranslation).trim();if(text)preview({text,translation,turn});
+ function accumulator(emit,preview,expectTranslation=true,activity){
+  let original='',translated='',turn=1,originalEnded=false,translationEnded=false;
+  let start,end;
+  function filter(text,translation,final,from,to){
+   return activity?cleanMandarin(text,translation,activity.signal(from,to),final):{text,translation};
+  }
+  function flush(force=false){
+   if(!original.trim()||(!force&&(!originalEnded||(expectTranslation&&!translationEnded))))return;
+   const result=filter(original.trim(),translated.trim(),true,start,end);
+   if(result)emit(result.text,{turn,translation:result.translation});
+   turn++;original=translated='';originalEnded=translationEnded=false;start=end=undefined;
+  }
+  function push(data){
+   let interimOriginal='',interimTranslation='',draftStart,draftEnd;
+   for(const t of data.tokens||[]){
+    const isTranslation=t.translation_status==='translation';
+    if(t.text==='<end>'||t.text==='<fin>'){if(t.is_final){if(isTranslation)translationEnded=true;else originalEnded=true;}continue;}
+    if(typeof t.text!=='string'||/^<[^>]+>$/.test(t.text))continue;
+    if(t.is_final){
+     if(isTranslation)translated+=t.text;
+     else{original+=t.text;start??=t.start_ms;end=t.end_ms??end;}
+    }else if(isTranslation)interimTranslation+=t.text;
+    else{interimOriginal+=t.text;draftStart??=t.start_ms;draftEnd=t.end_ms??draftEnd;}
+   }
+   const text=(original+interimOriginal).trim(),translation=(translated+interimTranslation).trim();
+   const draft=text&&filter(text,translation,false,start??draftStart,draftEnd??end);
+   if(draft)preview({...draft,turn});
    // End markers may be untagged and follow translation in the same response.
    if(originalEnded&&translated&&!interimTranslation)translationEnded=true;
    flush(!!data.finished);if((original.length+translated.length)>12000)throw Error('Trecho de fala muito longo. Desligue o microfone para salvar.');
@@ -14,13 +82,14 @@
  const timeoutReason=message=>/first audio/i.test(message||'')?'primeiro áudio não recebido':/input too slow/i.test(message||'')?'envio de áudio atrasado':/idle|no message/i.test(message||'')?'conexão sem mensagens':/decode/i.test(message||'')?'tempo excedido na decodificação':'prazo excedido no serviço de voz';
  async function startOnce(stream,c){if(active)throw Error('Reconhecimento já ativo.');const sessionRun=++run,ticket=++generation,credential=await c.session();if(ticket!==generation)throw Error('Reconhecimento cancelado.');const ws=new WebSocket(credential.url,['soniox-api-key',credential.apiKey]);let context,source,capture,mute,stopping=false,closed=false,stopPromise,resolveFinished,rejectFinished,tail=[],tailSize=0,heartbeat,lastAudio=Date.now(),resume;const finish=new Promise((resolve,reject)=>{resolveFinished=resolve;rejectFinished=reject});finish.catch(()=>{});let writes=Promise.resolve();
   captureInfo={audioFrames:0,audioBytes:0,receivedMessages:0,originalTokens:0,contextState:'preparing'};
-  const collect=accumulator((text,meta)=>{writes=writes.then(()=>c.text(text,{...meta,turn:sessionRun+'.'+meta.turn,target:credential.target}));writes.catch(()=>{});},data=>c.preview({...data,turn:sessionRun+'.'+data.turn,target:credential.target}),!!credential.config.translation);
+  const activity=(c.language||credential.config.language_hints?.[0])==='zh'?mandarinActivity():null;
+  const collect=accumulator((text,meta)=>{writes=writes.then(()=>c.text(text,{...meta,turn:sessionRun+'.'+meta.turn,target:credential.target}));writes.catch(()=>{});},data=>c.preview({...data,turn:sessionRun+'.'+data.turn,target:credential.target}),!!credential.config.translation,activity);
   function release(){if(closed)return;closed=true;clearInterval(heartbeat);if(resume){window.removeEventListener?.('online',resume);document.removeEventListener?.('visibilitychange',resume);}if(context)context.onstatechange=null;if(capture)capture.port.onmessage=null;source?.disconnect();capture?.disconnect();mute?.disconnect();context?.close().catch(()=>{});ws.close();tail=[];tailSize=0;}
   function failed(error,retryable=true){if(closed)return;lastFailure={at:Date.now(),message:error.message,lastAudioAgeMs:Date.now()-lastAudio,bufferedBytes:ws.bufferedAmount||0};c.status(error.message+' O áudio da chamada continua ligado.');c.reconnect?.(true,{retryable:retryable&&!stopping});collect.flush();Promise.resolve(c.gap(error.message)).catch(()=>{});rejectFinished(error);release();}
   const socketReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{reject(Error('A Soniox não respondeu.'));release();},12000);ws.onopen=()=>{clearTimeout(timer);ws.send(JSON.stringify(credential.config));resolve()};ws.onerror=()=>{clearTimeout(timer);const e=Error('Conexão com a Soniox interrompida.');reject(e);failed(e)};});
   ws.onmessage=e=>{if(closed)return;try{const data=JSON.parse(e.data);captureInfo.receivedMessages++;captureInfo.originalTokens+=(data.tokens||[]).filter(t=>t.translation_status!=='translation'&&t.text&&!/^<[^>]+>$/.test(t.text)).length;if(data.error_code){const reason=data.error_type==='request_timeout'?timeoutReason(data.error_message):data.error_type;const billing=['organization_balance_exhausted','project_monthly_budget_exhausted','organization_monthly_budget_exhausted'].includes(data.error_type);failed(Error(billing?'Soniox sem saldo ou com limite atingido. Adicione créditos no painel.':'Soniox indisponível ('+(reason||'erro')+'). Reconecte as legendas.'),!billing&&['request_timeout','service_unavailable','internal_error','max_duration_reached','temp_api_key_session_expired'].includes(data.error_type));return;}collect.push(data);if(data.finished){resolveFinished();if(!stopping){c.status('As legendas foram finalizadas. Reconecte para continuar.');c.reconnect?.(true);}release();}}catch(error){failed(error)}};
   ws.onclose=()=>{if(!closed)failed(Error('A conexão das legendas foi encerrada antes da confirmação.'));};
- const pcm=part=>{const samples=window.asrUtils.resample(part,context.sampleRate),b=new ArrayBuffer(samples.length*2),v=new DataView(b);for(let i=0;i<samples.length;i++)v.setInt16(i*2,Math.round(Math.max(-1,Math.min(1,samples[i]))*32767),true);return b;};
+ const pcm=part=>{const samples=window.asrUtils.resample(part,context.sampleRate),b=new ArrayBuffer(samples.length*2),v=new DataView(b);activity?.observe(samples);for(let i=0;i<samples.length;i++)v.setInt16(i*2,Math.round(Math.max(-1,Math.min(1,samples[i]))*32767),true);return b;};
   function sendTail(){if(!tailSize)return;if(ws.readyState!==1||ws.bufferedAmount>512000)throw Error('Conexão de voz sobrecarregada. Reconecte as legendas.');const samples=new Float32Array(tailSize);let at=0;for(const p of tail){samples.set(p,at);at+=p.length;}const bytes=pcm(samples);ws.send(bytes);captureInfo.audioFrames++;captureInfo.audioBytes+=bytes.byteLength;tail=[];tailSize=0;}
   active={abort(){rejectFinished(Error('Reconhecimento cancelado.'));release();active=null;},stop(){if(stopPromise)return stopPromise;stopPromise=(async()=>{stopping=true;if(capture)capture.port.onmessage=null;try{if(!closed){sendTail();ws.send('');let timer;try{await Promise.race([finish,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('A Soniox não confirmou a última fala.')),15000)})]);}finally{clearTimeout(timer)}}await writes;}catch(error){collect.flush();await writes;throw error;}finally{release();active=null}})();return stopPromise;}};
   try{await socketReady;if(closed)throw Error('Legendas indisponíveis.');context=preparedContext||new AudioContext();preparedContext=null;await context.audioWorklet.addModule('/capture-processor.js');let resumeTimer;try{await Promise.race([context.resume(),new Promise((_,reject)=>{resumeTimer=setTimeout(()=>reject(Error('O navegador pausou a captura das legendas. Clique em Reconectar legendas.')),5000)})]);}finally{clearTimeout(resumeTimer)}if(context.state==='suspended')throw Error('A captura das legendas está pausada. Clique em Reconectar legendas.');if(closed){await context.close();throw Error('Reconhecimento cancelado.');}source=context.createMediaStreamSource(stream);capture=new AudioWorkletNode(context,'classroom-capture',{channelCount:1,channelCountMode:'explicit'});mute=context.createGain();mute.gain.value=0;capture.port.onmessage=e=>{if(stopping||closed)return;lastAudio=Date.now();try{tail.push(e.data);tailSize+=e.data.length;if(tailSize>=context.sampleRate*.08)sendTail();}catch(error){failed(error)}};source.connect(capture);capture.connect(mute);mute.connect(context.destination);resume=()=>{if(!closed&&!stopping&&context.state==='suspended')context.resume().catch(()=>{});};context.onstatechange=resume;window.addEventListener?.('online',resume);document.addEventListener?.('visibilitychange',resume);heartbeat=setInterval(()=>{if(closed||stopping)return;captureInfo.contextState=context.state;resume();if(Date.now()-lastAudio>10000){failed(Error('A captura de voz parou de enviar áudio. Reconectando as legendas.'));return;}if(ws.readyState===1&&ws.bufferedAmount<512000)ws.send(JSON.stringify({type:'keepalive'}));},5000);c.reconnect?.(false);c.status('Microfone ligado. Transcrição e tradução em tempo real pela Soniox.');}catch(error){release();active=null;throw error;}

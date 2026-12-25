@@ -46,3 +46,28 @@ test('caption outages recover after a cooling period instead of staying silent f
 test('usage sums only completed records belonging to this room and never exposes other billing records',async()=>{
  const room={id:'1'.repeat(48),started_at:new Date(Date.now()-3600000).toISOString()},member='2'.repeat(48);let calls=0;const api=createSonioxRelay({getKey:()=> 'private-key',fetcher:async(url,options)=>{calls++;assert.match(url,/usage-logs/);assert.ok(new URL(url).searchParams.has('start_time'));assert.equal(options.headers.Authorization,'Bearer private-key');return Response.json({usage_logs:[{uuid:'own',client_reference_id:'aula:'+room.id+':'+member,cost_usd:'0.0321',input_audio_duration_ms:60000},{uuid:'own',client_reference_id:'aula:'+room.id+':'+member,cost_usd:'0.0321',input_audio_duration_ms:60000},{uuid:'other',client_reference_id:'aula:'+('3'.repeat(48))+':'+member,cost_usd:'80',input_audio_duration_ms:99999},{uuid:'invalid',client_reference_id:'aula:'+room.id+':bad',cost_usd:'99',input_audio_duration_ms:1000}],next_page_cursor:null});}});const result=await api.usage(room);assert.equal(result.costUsd,0.0321);assert.equal(result.audioMs,60000);assert.equal(result.sessions,1);assert.equal(result.finalizedOnly,true);assert.equal(JSON.stringify(result).includes('private-key'),false);assert.equal(JSON.stringify(result).includes('other'),false);assert.deepEqual(await api.usage(room),result);assert.equal(calls,1);
 });
+
+test('quiet Mandarin mic does not publish fillers, including delayed final tokens, and recovers on speech',async()=>{
+ const s=harness();s.config.language='zh';await s.api.start({},s.config);
+ const ws=s.sockets[0],audio=value=>s.nodes[0].port.onmessage({data:new Float32Array(3200).fill(value)});
+ const say=(text,translation,start_ms,isFinal=true)=>ws.message({tokens:[
+  {...token(text,isFinal),start_ms,end_ms:start_ms+200},token(translation,isFinal,'translation'),...(isFinal?[token('<end>')]:[])
+ ]});
+ audio(0);say('嗯。','Hum.',0,false);audio(.1);say('嗯。','Hum.',0);
+ say('嗯。嗯。嗯。','Hum. Hum. Hum.',200);
+ await tick();assert.equal(s.texts.length,0);assert.equal(s.previews.length,0);
+ say('嗯。','Hum.',200);audio(.04);say('你好！','Olá!',400);
+ await tick();assert.deepEqual(s.texts.map(r=>r.t),['嗯。','你好！']);assert.equal(s.texts[1].m.translation,'Olá!');
+ assert.equal(s.texts[1].m.turn,'1.4');assert.equal(s.gaps.length,0);s.api.abort();
+});
+test('repeating Mandarin fillers are removed on both sides without losing adjacent speech or quoted words',async()=>{
+ const s=harness();s.config.language='zh';await s.api.start({},s.config);
+ s.nodes[0].port.onmessage({data:new Float32Array(1600).fill(.05)});
+ const ws=s.sockets[0];
+ for(const final of [false,true])ws.message({tokens:[token('不是。嗯。嗯。嗯。第二声。嗯。嗯。',final),token('Não. Hum. Hum. Hum. Um segundo tom. Hum. Hum.',final,'translation'),...(final?[token('<end>')]:[])]});
+ ws.message({tokens:[token('“嗯”是什么意思？'),token('O que significa “hum”?',true,'translation'),token('<end>')]});
+ await tick();
+ assert.equal(s.previews[0].text,'不是。第二声。');assert.equal(s.previews[0].translation,'Não. Um segundo tom.');
+ assert.equal(s.texts[0].t,'不是。第二声。');assert.equal(s.texts[0].m.translation,'Não. Um segundo tom.');
+ assert.equal(s.texts[1].t,'“嗯”是什么意思？');assert.equal(s.texts[1].m.translation,'O que significa “hum”?');s.api.abort();
+});
