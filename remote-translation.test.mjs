@@ -16,7 +16,7 @@ function setup(remote=true){
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(new URL('./dist/language-routing.js',import.meta.url),'utf8'),context);
   vm.runInContext(source.slice(source.indexOf('function configureTranslationUI('),source.indexOf("$('prepareTranslate').onclick=")),context);
-  vm.runInContext(source.slice(source.indexOf('function queueTranslation('),source.indexOf('async function exportTranscript(')),context);
+  vm.runInContext(source.slice(source.indexOf('function captionLines('),source.indexOf('async function exportTranscript(')),context);
   return {context,element,requests,captions,downloads:()=>downloads,setOffline:value=>unavailable=value};
 }
 function record(text='你好。“汽车”这个词有几个字？'){
@@ -84,4 +84,16 @@ test('recognition gaps remain in history without replacing speech captions or ca
 test('long Chinese translation is split into bounded requests and rejoined',async()=>{
  const s=setup();const tr=await s.context.getTranslator('pt','zh');await tr.translate('Uma frase de aula para tradução. '.repeat(20));
  assert.ok(s.requests.length>1);assert.ok(s.requests.every(r=>r.body.text.length<=160));
+});
+
+test('each viewer sees their own language first regardless of who spoke English or Mandarin',()=>{
+ const {context:c}=setup();c.state={teacherLanguage:'en',studentLanguage:'zh'};
+ for(const viewer of ['en','zh']){
+  c.viewLang=viewer;
+  for(const [src,text,tr] of [['zh','你好','Hello'],['en','Hello','你好']]){
+   const lines=c.captionLines(src,text,tr);
+   assert.deepEqual([lines.primaryLanguage,lines.text,lines.secondaryLanguage,lines.original],
+    viewer==='en'?['en','Hello','zh','你好']:['zh','你好','en','Hello']);
+  }
+ }
 });

@@ -117,13 +117,30 @@ test('English teacher keeps English source and Chinese translation separate',asy
  const relay=createSonioxRelay({getKey:()=> 'test',fetcher:async()=>Response.json({api_key:'temporary'})});
  const room={id:'r',teacher_language:'en',student_language:'zh'};
  const {config}=await relay.session({id:'t',role:'teacher',language:'en'},room);
- assert.deepEqual(config.language_hints,['en']);
+ assert.deepEqual(config.language_hints,['en','zh']);
  assert.equal(config.language_hints_strict,true);
- assert.equal(config.translation.target_language,'zh');
+ assert.deepEqual(config.translation,{type:'two_way',language_a:'en',language_b:'zh'});
  const student=await relay.session({id:'s',role:'student',language:'zh'},room);
- assert.equal(student.config.translation.target_language,'en');
- const s=harness(),a=s.api.accumulator((text,m)=>s.texts.push({text,...m}),p=>s.previews.push(p));
+ assert.deepEqual(student.config.translation,{type:'two_way',language_a:'zh',language_b:'en'});
+ const s=harness(),a=s.api.accumulator((text,m)=>s.texts.push({text,...m}),p=>s.previews.push(p),true,null,config.translation);
  for(const final of [false,true])a.push({tokens:[token('Good morning',final),token('早上好',final,'translation'),...(final?[token('<end>')]:[])]});
  for(const line of [...s.previews,...s.texts]){assert.equal(line.text,'Good morning');assert.equal(line.translation,'早上好');}
  assert.equal(s.texts.length,1);
+});
+
+test('teacher and student can speak either language, including a late translation',()=>{
+ for(const [language_a,language_b] of [['en','zh'],['zh','en']]){
+  const events=[],drafts=[];
+  const stream=harness().api.accumulator((text,m)=>events.push({text,...m}),d=>drafts.push(d),true,null,{type:'two_way',language_a,language_b});
+  for(const [language,target,text,translation] of [['zh','en','可以了吗？','Is it ready?'],['en','zh','Yes, it is.','可以了。']]){
+   const original={...token(text),language},translated={...token(translation,true,'translation'),language:target,source_language:language};
+   stream.push({tokens:[original]});
+   stream.push({tokens:[{...translated,is_final:false}]});
+   stream.push({tokens:[translated,token('<end>')]});
+   for(const e of [drafts.at(-2),drafts.at(-1),events.at(-1)]){
+    assert.deepEqual([e.language,e.text,e.target,e.translation],[language,text,target,translation]);
+   }
+  }
+  assert.equal(events.length,2);
+ }
 });

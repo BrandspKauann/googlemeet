@@ -57,3 +57,18 @@ test('Soniox can replace stale translations and withdraw a rejected preview on b
   assert.equal(side.shown.at(-1).translated,'Natal');side.manager.close();
  }
 });
+
+test('English teacher speaking Mandarin shares the same two lines with the student',()=>{
+
+ const rooms=[];
+ for(const [me,other] of [['en','zh'],['zh','en']]){
+  const window={};vm.runInNewContext(fs.readFileSync('dist/live-captions.js','utf8'),{window,setTimeout,clearTimeout});
+  const peer={id:me,language:me},seen=[];
+  const api=window.liveCaptionFactory.create({self:()=>peer,target:x=>x===me?other:me,render:(_,d)=>seen.push(d),send:p=>rooms[1].api.receive(peer,JSON.parse(JSON.stringify(p)))});
+  rooms.push({api,seen});
+ }
+ rooms[0].api.supplied('可以了吗？','Is it ready?','1','zh');
+ for(const {api,seen} of rooms){
+  assert.equal(seen[0].spokenLanguage,'zh');assert.equal(seen[0].text,'可以了吗？');assert.equal(seen[0].translated,'Is it ready?');api.close();
+ }
+});

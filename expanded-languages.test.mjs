@@ -13,6 +13,7 @@ test('all requested languages preserve original locale and reach Soniox with val
   const result=await relay.session({id:'teacher',role:'teacher',language:source},{id:'test-room',student_language:target});
   assert.equal(result.config.language_hints[0],sonioxLanguage(source));assert.equal(result.target,target);
   if(sonioxLanguage(source)===sonioxLanguage(target))assert.equal(result.config.translation,undefined);
+  else if([source,target].sort().join('/')==='en/zh')assert.deepEqual(result.config.translation,{type:'two_way',language_a:source,language_b:target});
   else assert.equal(result.config.translation.target_language,sonioxLanguage(target));
  }
  assert.equal(context.window.languageRouting.supports('browser','yue'),false);await assert.rejects(relay.session({id:'t',role:'teacher',language:'yue'},{id:'r',student_language:'pt'}),/não está disponível/);

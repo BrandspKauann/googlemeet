@@ -78,33 +78,54 @@
  }
 
  // Final tokens append once; provisional tokens are replaced on each response.
- function accumulator(emit,preview,expectTranslation=true,activity){
+ function accumulator(emit,preview,expectTranslation=true,activity,translationConfig){
+  const pair=translationConfig?.type==='two_way'?[translationConfig.language_a,translationConfig.language_b]:null;
+  let spoken;
+  const opposite=language=>pair.find(item=>item!==language);
+  function info(language){
+   return pair&&language?{language,target:opposite(language)}:{};
+  }
   let original='',translated='',turn=1,originalEnded=false,translationEnded=false;
   let start,end,visible=false;
-  function filter(text,translation,final,from,to){
+  function filter(text,translation,final,from,to,language){
+   if(pair&&language!=='zh')return {text,translation};
    return activity?cleanMandarin(text,translation,activity.signal(from,to),final):{text,translation};
   }
   function flush(force=false){
    if(!original.trim()||(!force&&(!originalEnded||(expectTranslation&&!translationEnded))))return;
-   const result=filter(original.trim(),translated.trim(),true,start,end);
-   if(result)emit(result.text,{turn,translation:result.translation});
-   visible=false;turn++;original=translated='';originalEnded=translationEnded=false;start=end=undefined;
+   const result=filter(original.trim(),translated.trim(),true,start,end,spoken);
+   if(result)emit(result.text,{turn,translation:result.translation,...info(spoken)});
+   visible=false;spoken=undefined;turn++;original=translated='';originalEnded=translationEnded=false;start=end=undefined;
   }
   function push(data){
-   let interimOriginal='',interimTranslation='',draftStart,draftEnd;
+   let interimOriginal='',interimTranslation='',draftStart,draftEnd,draftLanguage;
    for(const t of data.tokens||[]){
     const isTranslation=t.translation_status==='translation';
     if(t.text==='<end>'||t.text==='<fin>'){if(t.is_final){if(isTranslation)translationEnded=true;else originalEnded=true;}continue;}
     if(typeof t.text!=='string'||/^<[^>]+>$/.test(t.text))continue;
+    // A bilingual room can switch languages during a turn. Route by the
+    // language of each token, keeping the first spoken language as source.
+    let secondary=isTranslation;
+    if(pair){
+     const detected=isTranslation?t.source_language:t.language;
+     const language=pair.includes(detected)?detected:
+      isTranslation&&pair.includes(t.language)?opposite(t.language):spoken||draftLanguage||pair[0];
+     if(t.is_final)spoken??=language;
+     draftLanguage??=language;
+     const tokenLanguage=pair.includes(t.language)?t.language:isTranslation?opposite(language):language;
+     secondary=tokenLanguage!==(spoken||draftLanguage);
+    }
     if(t.is_final){
-     if(isTranslation)translated+=t.text;
-     else{original+=t.text;start??=t.start_ms;end=t.end_ms??end;}
-    }else if(isTranslation)interimTranslation+=t.text;
-    else{interimOriginal+=t.text;draftStart??=t.start_ms;draftEnd=t.end_ms??draftEnd;}
+     if(secondary)translated+=t.text;else original+=t.text;
+     if(!isTranslation){start??=t.start_ms;end=t.end_ms??end;}
+    }else{
+     if(secondary)interimTranslation+=t.text;else interimOriginal+=t.text;
+     if(!isTranslation){draftStart??=t.start_ms;draftEnd=t.end_ms??draftEnd;}
+    }
    }
    const text=(original+interimOriginal).trim(),translation=(translated+interimTranslation).trim();
-   const draft=text&&filter(text,translation,false,start??draftStart,draftEnd??end);
-   if(draft){preview({...draft,turn});visible=true;}
+   const draft=text&&filter(text,translation,false,start??draftStart,draftEnd??end,spoken||draftLanguage);
+   if(draft){preview({...draft,turn,...info(spoken||draftLanguage)});visible=true;}
    else if(visible&&activity){preview({text:'',translation:'',turn});visible=false;}
    // End markers may be untagged and follow translation in the same response.
    if(originalEnded&&translated&&!interimTranslation)translationEnded=true;
@@ -121,8 +142,8 @@
   }
   const ws=new WebSocket(credential.url,['soniox-api-key',credential.apiKey]);let context,source,capture,mute,stopping=false,closed=false,stopPromise,resolveFinished,rejectFinished,tail=[],tailSize=0,heartbeat,lastAudio=Date.now(),resume;const finish=new Promise((resolve,reject)=>{resolveFinished=resolve;rejectFinished=reject});finish.catch(()=>{});let writes=Promise.resolve();
   captureInfo={vad:gate?"webrtc":"unavailable",inputSamples:0,audioFrames:0,audioBytes:0,receivedMessages:0,originalTokens:0,contextState:'preparing'};
-  const activity=(c.language||credential.config.language_hints?.[0])==='zh'?mandarinActivity():null;
-  const collect=accumulator((text,meta)=>{writes=writes.then(()=>c.text(text,{...meta,turn:sessionRun+'.'+meta.turn,target:credential.target}));writes.catch(()=>{});},data=>c.preview({...data,turn:sessionRun+'.'+data.turn,target:credential.target}),!!credential.config.translation,activity);
+  const activity=credential.config.translation?.type==='two_way'||(c.language||credential.config.language_hints?.[0])==='zh'?mandarinActivity():null;
+  const collect=accumulator((text,meta)=>{writes=writes.then(()=>c.text(text,{...meta,turn:sessionRun+'.'+meta.turn,target:meta.target||credential.target}));writes.catch(()=>{});},data=>c.preview({...data,turn:sessionRun+'.'+data.turn,target:data.target||credential.target}),!!credential.config.translation,activity,credential.config.translation);
   function release(){if(closed)return;closed=true;gate?.close();clearInterval(heartbeat);if(resume){window.removeEventListener?.('online',resume);document.removeEventListener?.('visibilitychange',resume);}if(context)context.onstatechange=null;if(capture)capture.port.onmessage=null;source?.disconnect();capture?.disconnect();mute?.disconnect();context?.close().catch(()=>{});ws.close();tail=[];tailSize=0;}
   function failed(error,retryable=true){if(closed)return;lastFailure={at:Date.now(),message:error.message,lastAudioAgeMs:Date.now()-lastAudio,bufferedBytes:ws.bufferedAmount||0};c.status(error.message+' O áudio da chamada continua ligado.');c.reconnect?.(true,{retryable:retryable&&!stopping});collect.flush();Promise.resolve(c.gap(error.message)).catch(()=>{});rejectFinished(error);release();}
   const socketReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{reject(Error('A Soniox não respondeu.'));release();},12000);ws.onopen=()=>{clearTimeout(timer);ws.send(JSON.stringify(credential.config));resolve()};ws.onerror=()=>{clearTimeout(timer);const e=Error('Conexão com a Soniox interrompida.');reject(e);failed(e)};});

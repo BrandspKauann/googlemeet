@@ -28,8 +28,14 @@ export function createSonioxRelay({getKey=()=>process.env.SONIOX_API_KEY,fetcher
   if(!response.ok){if(response.status===402)fail(402,'Adicione créditos à conta Soniox para ativar as legendas.');fail(503,'A Soniox não autorizou o reconhecimento. Verifique a chave e suas permissões.');}
   const data=await response.json();if(typeof data.api_key!=='string')fail(502,'Credencial temporária inválida.');
   const target=member.role==='teacher'?room.student_language:room.teacher_language;const sourceCode=sonioxLanguage(member.language),targetCode=sonioxLanguage(target);
-  return {apiKey:data.api_key,expiresAt:data.expires_at,url:'wss://stt-rt.soniox.com/transcribe-websocket',config:{model:'stt-rt-v6',audio_format:'pcm_s16le',sample_rate:16000,num_channels:1,language_hints:[sourceCode],
-   ...(member.role==='teacher'&&sourceCode==='en'&&targetCode==='zh'?{language_hints_strict:true}:{}),enable_endpoint_detection:true,max_endpoint_delay_ms:1000,...(target&&targetCode!==sourceCode?{translation:{type:'one_way',target_language:targetCode}}:{})},target:target||member.language};
+  const pair=(sourceCode==='en'&&targetCode==='zh')||(sourceCode==='zh'&&targetCode==='en');
+  const translation=pair?{type:'two_way',language_a:sourceCode,language_b:targetCode}
+   :target&&sourceCode!==targetCode?{type:'one_way',target_language:targetCode}:null;
+  return {apiKey:data.api_key,expiresAt:data.expires_at,url:'wss://stt-rt.soniox.com/transcribe-websocket',target:target||member.language,
+   config:{model:'stt-rt-v6',audio_format:'pcm_s16le',sample_rate:16000,num_channels:1,
+    language_hints:pair?[sourceCode,targetCode]:[sourceCode],
+    ...(pair?{enable_language_identification:true,language_hints_strict:true}:{}),
+    enable_endpoint_detection:true,max_endpoint_delay_ms:1000,...(translation?{translation}:{})}};
  }
  return {configured,session,usage};
 }

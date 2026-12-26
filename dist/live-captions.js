@@ -28,11 +28,11 @@
    if(old?.turnId!==p.turnId||old.revision>=p.revision)return;
    clearTimer(old.timer);drafts.delete(member.id);latest.set(member.id,p.revision);restore(member);
   }
-  function supplied(text,translated,turnId){
+  function supplied(text,translated,turnId,spokenLanguage){
    if(closed)return;
    if(text===''){const p=packet('',turnId,'retract');retract(self(),p);send(p);return;}
    if(!text?.trim())return;
-   const draft={...packet(text.slice(-2000),turnId),translated:translated||''};
+   const draft={...packet(text.slice(-2000),turnId),spokenLanguage,translated:translated||''};
    show(self(),draft);send(draft);
   }
   function seal(turnId){sealed.add(turnId);if(pending?.turnId===turnId)pending=null;}
@@ -43,10 +43,11 @@
   }
   function receive(member,p){
    if(closed||!p||typeof p.turnId!=='string'||p.turnId.length>100||!Number.isSafeInteger(p.revision)||p.revision<1||p.language!==member.language||p.target!==target(member.language)||typeof p.text!=='string'||p.text.length>2000||!['draft','retract','final-wait','final-translation','failed'].includes(p.kind))return;
+   if(p.spokenLanguage!==undefined&&![p.language,p.target].includes(p.spokenLanguage))return;
    if(p.translated!==undefined&&(typeof p.translated!=='string'||p.translated.length>3500))return;
    if(p.kind==='retract'){retract(member,p);return;}
    if(p.kind==='failed'){const entry=cache.get(key(p.language,p.target,p.text));entry?.reject?.(Error('Tradução provisória indisponível.'));if(entry?.remote){clearTimer(entry.timer);cache.delete(key(p.language,p.target,p.text));}return;}
-   if(p.translated)remember(p.language,p.target,p.text,p.translated);
+   if(p.translated){const source=p.spokenLanguage||p.language;remember(source,target(source),p.text,p.translated);}
    if(p.kind==='final-wait'){expect(p.language,p.target,p.text);return;}
    if(p.kind==='draft')show(member,p);else if(p.kind==='final-translation')restore(member,p.turnId);
   }
