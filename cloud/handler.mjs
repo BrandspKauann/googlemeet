@@ -26,6 +26,10 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
    if(route==='translation/health'){if(req.method!=='GET')fail(405,'Método não permitido.');send(sonioxRelay.configured()?{ready:true,configured:true,model:'Soniox streaming',billingVerified:false}:await translationRelay.health());return}
    const db=await dbProvider();const query=async(sql,params=[])=> (await db.query(sql,params)).rows;
    const event=(room,type,data={},recipient=null)=>query('INSERT INTO ag_events(room_id,type,data,recipient_id) VALUES($1,$2,$3::jsonb,$4)',[room,type,JSON.stringify(data),recipient]);
+   const mediaLog=async(rid,mid,code)=>{
+    try{await query('INSERT INTO ag_diagnostics(room_id,member_id,batch_id,events) VALUES($1,$2,gen_random_uuid(),$3::jsonb)',[rid,mid,JSON.stringify([{code,at:Date.now()}])]);}
+    catch{ /* Telemetry must not block joining or presenting. */ }
+   };
    const authUser=async()=>{const token=sessionToken(req);if(!token)fail(401,'Entre na conta da professora.');const rows=await query('SELECT u.* FROM ag_users u JOIN ag_sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now()',[hash(token)]);if(!rows[0])fail(401,'Sua sessão expirou. Entre novamente.');return rows[0]};
    if(route==='auth'&&req.method==='POST'){
     const b=await body(req);const email=clean(b.email,200).toLowerCase(),password=typeof b.password==='string'?b.password:'';if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8||password.length>200)fail(400,'Use e-mail válido e senha de 8 a 200 caracteres.');
@@ -52,7 +56,7 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
     const u=await authUser(),b=await body(req),roomId=id(),memberId=id(),token=id();
     if(b.language==='yue')fail(400,'Cantonês não está disponível. Escolha outro idioma.');if(b.targetLanguage!==undefined&&!supportedLanguage(b.targetLanguage))fail(400,'Idioma de tradução inválido.');
     await query("WITH r AS (INSERT INTO ag_rooms(id,owner_id,title,student_language) VALUES($1,$2,$3,$8) RETURNING id),p AS (INSERT INTO ag_participants(id,room_id,name,language,role,status,token_hash) SELECT $4,r.id,$5,$6,'teacher','accepted',$7 FROM r RETURNING room_id) INSERT INTO ag_events(room_id,type) SELECT room_id,'members' FROM p",[roomId,u.id,clean(b.title,100)||'Aula Global',memberId,clean(b.name,60)||u.name,language(b.language),hash(token),b.targetLanguage||null]);
-    const state=await roomState(roomId,memberId);send({roomId,token,...state});return;
+    await mediaLog(roomId,memberId,'server_teacher');const state=await roomState(roomId,memberId);send({roomId,token,...state});return;
    }
    const match=route.match(/^rooms\/([a-f0-9]{48})(?:\/([a-z]+))?$/);if(!match)fail(404,'Rota não encontrada.');const roomId=match[1],action=match[2]||'state';
    let room=(await query('SELECT * FROM ag_rooms WHERE id=$1',[roomId]))[0];if(!room)fail(404,'Sala não encontrada.');
@@ -144,7 +148,27 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
     const rows=await query('INSERT INTO ag_transcripts(id,room_id,member_id,client_id,payload,captured_at) VALUES($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT(room_id,member_id,client_id) DO UPDATE SET payload=ag_transcripts.payload RETURNING *',[id(),roomId,member.id,clientId,JSON.stringify(payload),at.toISOString()]);send(transcriptRow({...rows[0],name:member.name,language:member.language}));return;
    }
    if(room.ended_at)fail(409,'Reunião encerrada.');
-   if(action==='media'){await query('UPDATE ag_participants SET media=$2::jsonb WHERE id=$1',[member.id,JSON.stringify({camera:!!b.camera,microphone:!!b.microphone,screen:!!b.screen})]);send({ok:true});return}
+   if(action==='present'){
+    teacher();
+    if(room.end_requested_at)fail(409,'Aula encerrando.');
+    const key=clean(b.key,36);
+    if(!/^[0-9a-f-]{36}$/.test(key)||typeof b.id!=='string')fail(400,'Apresentação inválida.');
+    const changed=b.decline===true
+     ?await query("UPDATE ag_participants SET media=media||'{\"denied\":true}'::jsonb WHERE room_id=$1 AND id=$2 AND role='student' AND media->>'shareKey'=$3 RETURNING id",[roomId,b.id,key])
+     :await query(`UPDATE ag_participants t SET media=t.media||jsonb_build_object('focus',p.id||':'||(p.media->>'shareKey'))
+       FROM ag_participants p WHERE t.id=$1 AND t.room_id=p.room_id AND p.id=$2 AND p.status='accepted' AND p.online AND p.media->>'shareKey'=$3 AND p.media->>'screen'='true' AND p.media->>'denied' IS DISTINCT FROM 'true' RETURNING t.id`,[member.id,b.id,key]);
+    if(!changed.length)fail(409,'Compartilhamento já encerrado.');
+    send({ok:true});return;
+   }
+   if(action==='media'){
+    const media={camera:!!b.camera,microphone:!!b.microphone,screen:!!b.screen};
+    if(media.screen&&typeof b.shareKey==='string'&&/^[0-9a-f-]{36}$/.test(b.shareKey))media.shareKey=b.shareKey;
+    await query(`UPDATE ag_participants SET media=$2::jsonb ||
+     CASE WHEN role='teacher' THEN media-'camera'-'microphone'-'screen'-'shareKey'
+      WHEN media->>'shareKey'=($2::jsonb)->>'shareKey' AND media->>'denied'='true' THEN '{"denied":true}'::jsonb ELSE '{}'::jsonb END WHERE id=$1`,[member.id,JSON.stringify(media)]);
+    if(!!member.media?.screen!==media.screen)await mediaLog(roomId,member.id,media.screen?'server_share':'server_stop');
+    send({ok:true});return
+   }
    if(action==='flush'){await query('UPDATE ag_participants SET flushed=true WHERE id=$1',[member.id]);send({ok:true});return}
    if(action==='end'){teacher();if(room.end_requested_at){send(await roomState(roomId,member.id));return}await query('UPDATE ag_participants SET flushed=CASE WHEN id=$2 THEN true ELSE NOT COALESCE((media->>\'microphone\')::boolean,false) END WHERE room_id=$1',[roomId,member.id]);await query("UPDATE ag_rooms SET end_requested_at=COALESCE(end_requested_at,now()),end_deadline=COALESCE(end_deadline,now()+interval '7 minutes') WHERE id=$1",[roomId]);await event(roomId,'ending');send(await roomState(roomId,member.id));return}
    if(action==='signal'){const target=(await query("SELECT * FROM ag_participants WHERE room_id=$1 AND id=$2 AND status='accepted' AND online AND last_seen>now()-interval '45 seconds'",[roomId,b.to]))[0];if(!target)fail(404,'Participante desconectado.');if(!['offer','answer','ice'].includes(b.type)||JSON.stringify(b.payload).length>30000)fail(400,'Sinal inválido.');await event(roomId,'signal',{from:member.id,fromGeneration:member.generation,toGeneration:target.generation,type:b.type,payload:b.payload},target.id);send({ok:true});return}

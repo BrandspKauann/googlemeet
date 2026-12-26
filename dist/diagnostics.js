@@ -36,7 +36,7 @@
   }
  }
  function start(id,auth){
-  if(room||!id||!auth)return;
+  if(timer||!id||!auth)return;
   room=id;token=auth;note('join');void flush();
   timer=setInterval(()=>{sample();void flush();},15000);
  }
@@ -51,6 +51,7 @@
  }
  function fault(code){note(code);void flush();}
  window.addEventListener('pagehide',stop);
+ window.addEventListener('pageshow',e=>{if(e.persisted&&room&&!timer)start(room,token);});
  window.addEventListener('offline',()=>note('network_down'));
  window.addEventListener('online',()=>{note('network_up');void flush();});
  window.addEventListener('error',()=>note('client_error'));

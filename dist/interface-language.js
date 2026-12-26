@@ -1,5 +1,7 @@
 (() => {
   const dictionary={
+    'Preparando o efeito com a imagem inteira desfocada…':'正在准备背景虚化，暂时模糊整个画面…',
+    'A imagem inteira está desfocada. Desative e ative o efeito para tentar novamente.':'当前整个画面已模糊。请关闭后重新开启背景虚化以重试。',
     'Histórico e diagnóstico':'课堂记录与诊断',
     'As falas reconhecidas ficam no histórico criptografado da aula. O diagnóstico técnico guarda eventos por 30 dias, sem áudio nem texto.':'识别出的发言将加密保存在课堂记录中。技术诊断事件保留30天，不包含音频或对话内容。',
     "Pedido de entrada":"加入申请",

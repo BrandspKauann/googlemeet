@@ -6,6 +6,18 @@
  const value=document.createElement('output');value.textContent='50%';value.setAttribute('for','backgroundBlurIntensity');controls.append(label,value,slider);button.after(controls);
  const status=document.createElement('p');status.id='backgroundBlurStatus';status.setAttribute('role','status');document.getElementById('mediaStatus').after(status);
  const supported=()=>!!(window.MediaStreamTrackProcessor&&window.MediaStreamTrackGenerator&&window.OffscreenCanvas);
+ let warmed=false;
+ function warm(){
+  if(warmed||!supported()||!window.fetch)return;
+  warmed=true;
+  for(const file of ['worker.js?v=live-privacy-3','selfie-segmenter.tflite']){
+   window.fetch('/background-runtime/v1/'+file,{cache:'force-cache',priority:'low'}).then(r=>r.arrayBuffer()).catch(()=>{warmed=false;});
+  }
+ }
+ function notify(code,text){
+  window.classDiagnostics?.note(code);
+  status.hidden=false;status.textContent=text;
+ }
  let enabled=false,input,publish,pipeline,preparation,generation=0,intensity=50;
  const sync=()=>{
   controls.hidden=!enabled||button.hidden;
@@ -14,14 +26,19 @@
   button.setAttribute('aria-pressed',String(enabled));
   window.beautyCamera?.refreshPreview?.();
  };
- async function create(stream,signal){
+ async function create(stream,signal,connect){
   const clone=stream.getVideoTracks()[0].clone();let worker,output,timer,settled=false,rejectReady;
   const stop=()=>{signal.removeEventListener('abort',stop);clearTimeout(timer);worker?.terminate();clone.stop();output?.stop();if(!settled){settled=true;rejectReady?.(Error('Preparação do fundo cancelada.'));}};
   try{
    if(signal.aborted)throw Error('Preparação do fundo cancelada.');signal.addEventListener('abort',stop,{once:true});
-   const processor=new MediaStreamTrackProcessor({track:clone,maxBufferSize:1});output=new MediaStreamTrackGenerator({kind:'video'});output.contentHint='motion';worker=new Worker('/background-runtime/v1/worker.js?v=hd-foreground-2');
-   await new Promise((resolve,reject)=>{rejectReady=reject;const fail=error=>{if(!settled){settled=true;clearTimeout(timer);reject(error);}else if(!signal.aborted)pause().catch(()=>{});};worker.onerror=event=>fail(Error(event.message||'O desfoque foi interrompido.'));worker.onmessage=({data})=>{if(data.type==='ready'&&!settled){settled=true;clearTimeout(timer);resolve();}else if(data.type==='error')fail(Error(data.message));};timer=setTimeout(()=>fail(Error('O desfoque demorou para carregar. Tente novamente.')),60000);worker.postMessage({type:'start',intensity,readable:processor.readable,writable:output.writable},[processor.readable,output.writable]);});
-   return {stream:new MediaStream([output]),stop,setIntensity:value=>worker.postMessage({type:'intensity',value})};
+   const processor=new MediaStreamTrackProcessor({track:clone,maxBufferSize:1});output=new MediaStreamTrackGenerator({kind:'video'});output.contentHint='motion';worker=new Worker('/background-runtime/v1/worker.js?v=live-privacy-3');
+   const ready=new Promise((resolve,reject)=>{rejectReady=reject;const fail=error=>{if(!settled){settled=true;clearTimeout(timer);reject(error);}else if(!signal.aborted)pause().catch(()=>{});};worker.onerror=event=>fail(Error(event.message||'O desfoque foi interrompido.'));worker.onmessage=({data})=>{if(signal.aborted)return;
+    if(data.type==='segmented'){status.hidden=true;window.classDiagnostics?.note('blur_ready');}
+    if(data.type==='fallback')notify('blur_fallback','A imagem inteira está desfocada. Desative e ative o efeito para tentar novamente.');
+    if(data.type==='ready'&&!settled){settled=true;clearTimeout(timer);resolve();}else if(data.type==='error')fail(Error(data.message));};timer=setTimeout(()=>fail(Error('O desfoque demorou para carregar. Tente novamente.')),12000);worker.postMessage({type:'start',intensity,readable:processor.readable,writable:output.writable},[processor.readable,output.writable]);});
+   const result=new MediaStream([output]);
+   await Promise.all([ready,connect(result)]);
+   return {stream:result,stop,setIntensity:value=>worker.postMessage({type:'intensity',value})};
   }catch(error){stop();throw error;}
  }
  async function pause(){
@@ -29,7 +46,7 @@
   const old=pipeline;
   generation++;pipeline=null;preparation?.abort();
   status.hidden=false;
-  status.textContent='Desfoque indisponível. Desative o fundo borrado para retomar a câmera.';
+  notify('blur_error','Desfoque indisponível. Desative o fundo borrado para retomar a câmera.');
   try{await publish?.(null)}finally{old?.stop();sync()}
  }
  async function apply(){
@@ -44,23 +61,17 @@
    return;
   }
   // Nunca publique o fundo original enquanto o participante espera pelo desfoque.
-  status.textContent='Preparando desfoque… A câmera fica pausada até o efeito estar pronto.';
+  notify('blur_start','Preparando o efeito com a imagem inteira desfocada…');
   try{
-   await publish?.(null);old?.stop();
-   if(ticket!==generation)return;
-   const next=await create(input,controller.signal);
+   old?.stop();
+   const next=await create(input,controller.signal,output=>publish?.(output));
    if(ticket!==generation){next.stop();return}
    pipeline=next;next.setIntensity(intensity);
-   await publish?.(next.stream);
-   if(ticket===generation){
-    status.textContent='Fundo borrado. O efeito também aparece para a outra pessoa.';
-    status.hidden=true;
-   }
   }catch(error){
    if(ticket===generation&&!controller.signal.aborted){
     console.warn('Desfoque de fundo:',error.message);
     old?.stop();pipeline?.stop();pipeline=null;
-    status.textContent='Não foi possível borrar o fundo. Desative o efeito e tente novamente.';
+    notify('blur_error','Não foi possível borrar o fundo. Desative o efeito e tente novamente.');
     await publish?.(null);
    }
   }finally{sync()}
@@ -75,7 +86,7 @@
    button.title=available?'Borrar somente o fundo da sua câmera':'Desfoque disponível no Chrome e Edge atualizados.';
    sync();
   },
-  async attach(stream,callback){input=stream;publish=callback;await apply();},
+  async attach(stream,callback){if(stream)warm();input=stream;publish=callback;await apply();},
   detach(){generation++;preparation?.abort();pipeline?.stop();pipeline=null;input=null;publish=null;status.textContent='';},
   fail:pause,
   reset(){slider.value='50';slider.oninput();if(enabled)return button.onclick()},

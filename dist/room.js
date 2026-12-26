@@ -28,16 +28,119 @@ function sendLesson(packet,target){
  if(lessonPending>=256){for(const p of peers.values())if(!target||p.member.id===target)retryLessonSync(p);return Promise.resolve(false);}lessonPending++;
  const task=lessonSend.then(async()=>{if(!state||finished||state.ended)return false;const text=JSON.stringify(packet);if(text.length>7800)return false;const encoded=await window.roomSecurity.encode({text,kind:'lesson',clientId:crypto.randomUUID(),capturedAt:new Date().toISOString()});const message=JSON.stringify(encoded);for(const peer of peers.values()){if(target&&peer.member.id!==target)continue;const channel=peer.captions;if(channel?.readyState!=='open')continue;if(channel.bufferedAmount<=131072)channel.send(message);else retryLessonSync(peer);}return true;}).finally(()=>lessonPending--);lessonSend=task.catch(()=>{});return task;
 }
+let shareKey='',broadcast=null,screenChoice='',screenTimer,screenCallback;
+const promptedShares=new Set();
+const shareId=m=>m.id+':'+m.media?.shareKey;
+const shareText=(pt,zh)=>document.documentElement.lang.startsWith('zh')?zh:pt;
+const pickScreen=document.createElement('select');
+pickScreen.id='pickScreen';pickScreen.hidden=true;
+document.querySelector('.screen-actions').prepend(pickScreen);
+const shareNotice=document.createElement('div');
+shareNotice.id='shareNotice';shareNotice.hidden=true;shareNotice.setAttribute('role','status');
+$('meeting').append(shareNotice);
+const askScreen=document.createElement('dialog');
+askScreen.id='askScreen';
+askScreen.innerHTML='<h2></h2><p></p><div><button type="button" id="declineScreen"></button><button type="button" id="acceptScreen"></button></div>';
+document.body.append(askScreen);
+let requestScreen;
+async function choosePresentation(member,decline=false){
+ if(!member||!member.media.shareKey)return;
+ try{
+  await api('present',{id:member.id,key:member.media.shareKey,decline});
+  window.classDiagnostics?.note(decline?'screen_declined':'screen_selected');
+  promptedShares.add(shareId(member));
+  if(requestScreen===member)askScreen.close();
+ }catch(error){toast(error.message);}
+}
+$('acceptScreen').onclick=()=>busy($('acceptScreen'),()=>choosePresentation(requestScreen));
+$('declineScreen').onclick=()=>busy($('declineScreen'),()=>choosePresentation(requestScreen,true));
+askScreen.oncancel=e=>{e.preventDefault();$('declineScreen').click();};
+pickScreen.onchange=()=>{const m=state.members.find(x=>shareId(x)===pickScreen.value);if(m)choosePresentation(m);};
+function activePresentation(online,teacher){
+ const candidates=online.filter(m=>m.media?.screen&&!m.media.denied&&m.id!==state.you.id);
+ if(screenStream&&shareKey)candidates.push({...state.you,media:{screen:true,shareKey}});
+ const selected=candidates.find(m=>shareId(m)===teacher?.media?.focus);
+ // Older rooms do not advertise request keys.
+ const active=selected||candidates.find(m=>m.role==='teacher')||candidates.find(m=>!m.media.shareKey);
+ if(state.you.role==='teacher'&&!closing&&!finished&&!state.ended){
+  const available=candidates.filter(m=>m.media.shareKey);if(selected)promptedShares.add(shareId(selected));
+  if(askScreen.open&&!available.some(m=>shareId(m)===shareId(requestScreen)))askScreen.close();
+  const waiting=available.find(m=>m.role==='student'&&!promptedShares.has(shareId(m))&&m!==selected);
+  if(waiting&&!askScreen.open){
+   requestScreen=waiting;
+   askScreen.querySelector('h2').textContent=shareText('Pedido de compartilhamento','屏幕共享请求');
+   askScreen.querySelector('p').textContent=waiting.name+shareText(' quer apresentar a tela para a turma. Você pode alternar entre as telas pelo menu da apresentação.',' 请求向全班共享屏幕。您可在演示菜单中切换屏幕。');
+   $('acceptScreen').textContent=shareText('Mostrar tela','显示屏幕');
+   $('declineScreen').textContent=shareText('Recusar','拒绝');
+   askScreen.showModal();
+  }
+  pickScreen.hidden=available.length<2;
+  const signature=JSON.stringify(available.map(m=>[shareId(m),m.name]))+document.documentElement.lang;
+  if(signature!==pickScreen.dataset.key){
+   pickScreen.dataset.key=signature;
+   pickScreen.setAttribute('aria-label',shareText('Escolher apresentação','选择共享屏幕'));
+   pickScreen.replaceChildren(...available.map(m=>new Option(m.id===state.you.id?shareText('Minha tela','我的屏幕'):m.name,shareId(m))));
+  }
+  if(active&&document.activeElement!==pickScreen)pickScreen.value=shareId(active);
+ }
+ return active;
+}
+function showPresentation(presenter){
+ const local=presenter&&presenter.id===state.you.id;
+ const next=local?screenStream:null;
+ if(broadcast!==next){
+  broadcast=next;
+  for(const p of peers.values())bindTracks(p).catch(()=>window.classDiagnostics?.fault('share_error'));
+  if(next)window.classDiagnostics?.note('screen_sending');
+ }
+ const waiting=screenStream&&!local;
+ shareNotice.hidden=!waiting;
+ if(waiting){
+  const msg=state.you.role==='teacher'?shareText('Sua tela está em espera. Selecione “Minha tela” para voltar.','您的屏幕正在等待，可选择“我的屏幕”恢复共享。'):shareText('Sua tela está em espera. A professora controla a apresentação.','屏幕正在等待，老师可切换演示。');
+  if(shareNotice.textContent!==msg)shareNotice.textContent=msg;
+ }
+ for(const p of peers.values()){
+  const audible=presenter?.id===p.member.id;
+  p.screenAudio.muted=!audible;
+  if(!audible)p.soundRetry.hidden=true;else if(p.screenAudio.paused)p.playScreenAudio();
+ }
+ const video=$('screenVideo'),stream=local?screenStream:peers.get(presenter?.id)?.screen||null;
+ const choice=presenter?shareId(presenter):'';
+ if(choice===screenChoice&&video.srcObject===stream&&$('screenStage').hidden===!presenter)return;
+ screenChoice=choice;
+ clearTimeout(screenTimer);
+ if(screenCallback!=null)video.cancelVideoFrameCallback?.(screenCallback);
+ screenCallback=null;video.onplaying=null;
+ $('shareAudioStatus').hidden=!local;
+ if(!presenter){$('screenStage').hidden=true;video.srcObject=null;return;}
+ if(!local)window.classDiagnostics?.note('screen_waiting');
+ const name=local?shareText('Você está compartilhando a tela','您正在共享屏幕'):presenter.name+shareText(' está compartilhando',' 正在共享屏幕');
+ showScreen(stream,local?name:shareText('Conectando à tela de ','正在连接屏幕 · ')+presenter.name,local);
+ const live=()=>{if(screenChoice!==choice||video.srcObject!==stream)return;clearTimeout(screenTimer);$('screenOwner').textContent=name;if(!local)window.classDiagnostics?.note('screen_received');};
+ if(!local)screenTimer=setTimeout(()=>{
+  if(screenChoice!==choice)return;
+  window.classDiagnostics?.fault('screen_timeout');
+  $('screenOwner').textContent=shareText('Aguardando imagem de ','等待画面 · ')+presenter.name;
+  if(stream)video.play().catch(()=>{});
+ },8000);
+ if(stream){
+  if(video.requestVideoFrameCallback)screenCallback=video.requestVideoFrameCallback(live);else video.onplaying=live;
+  video.play().catch(e=>{if(e.name!=='AbortError')window.classDiagnostics?.fault('share_error');});
+ }
+}
 function syncLesson(){
- if(!state)return;
+ if(!state||finished)return;
+ if(screenStream&&state.you.media?.denied&&state.you.media.shareKey===shareKey){
+  toast(shareText('Pedido de compartilhamento recusado.','共享请求已被拒绝。'));void stopScreen();return;
+ }
  const online=state.members.filter(m=>m.status==='accepted'&&m.online),teacher=online.find(m=>m.role==='teacher');
- const presenter=screenStream?state.you:(online.find(m=>m.role==='teacher'&&m.media?.screen)||online.find(m=>m.media?.screen));
- window.lessonPresenter?.sync({you:state.you,teacher,presenter,presenting:!!presenter,ended:finished||state.ended,teacherPresenting:presenter?.role==='teacher',localScreen:screenStream});
+ const presenter=activePresentation(online,teacher);showPresentation(presenter);
+ window.lessonPresenter?.sync({you:state.you,teacher,presenter,presenting:!!presenter,ended:finished||state.ended,teacherPresenting:presenter?.role==='teacher',localScreen:broadcast});
  for(const p of peers.values())p.tile.style.order=p.member.role==='teacher'?'0':'1';
  $('selfTile').style.order=state.you.role==='teacher'?'0':'1';
 }
 
-window.lessonPresenter?.configure({send:sendLesson,postNote:text=>postText(text,'typed'),getTranscript:()=>[...records.values()].filter(r=>r.data.kind!=='gap').map(r=>({name:r.data.name,text:r.data.text,language:r.data.language})),startDeck:async canvas=>{await stopScreen(true);screenStream=canvas.captureStream();deckFrameTimer=setInterval(()=>{canvas.getContext('2d').drawImage(canvas,0,0);},500);canvas.getContext('2d').drawImage(canvas,0,0);const track=screenStream.getVideoTracks()[0];track.contentHint='detail';track.onended=stopScreen;showScreen(screenStream,'Apresentação da professora',true);$('shareAudioStatus').textContent='Slides estáticos. Vídeos, animações e áudio do PowerPoint não são transmitidos neste modo.';window.meetingUI.controlLabel('share','Parar apresentação');await $('screenVideo').play();await updateTracks();syncLesson();}});
+window.lessonPresenter?.configure({send:sendLesson,postNote:text=>postText(text,'typed'),getTranscript:()=>[...records.values()].filter(r=>r.data.kind!=='gap').map(r=>({name:r.data.name,text:r.data.text,language:r.data.language})),startDeck:async canvas=>{await stopScreen(true);screenStream=canvas.captureStream();shareKey=crypto.randomUUID();deckFrameTimer=setInterval(()=>{canvas.getContext('2d').drawImage(canvas,0,0);},500);canvas.getContext('2d').drawImage(canvas,0,0);const track=screenStream.getVideoTracks()[0];track.contentHint='detail';track.onended=stopScreen;syncLesson();$('shareAudioStatus').textContent='Slides estáticos. Vídeos, animações e áudio do PowerPoint não são transmitidos neste modo.';window.meetingUI.controlLabel('share','Parar apresentação');await updateTracks();syncLesson();}});
 function receiveLiveChannel(p,channel){if(channel.label!=='aula-live-v1'){channel.close();return;}liveCaptions.resetPeer(p.member.id);p.captions=channel;let receiving=Promise.resolve();const ready=()=>window.lessonPresenter?.peerReady(p.member);channel.addEventListener('open',ready);if(channel.readyState==='open')ready();channel.onmessage=event=>{receiving=receiving.then(async()=>{try{if(typeof event.data!=='string'||event.data.length>30000||finished||!state.members.some(m=>m.id===p.member.id&&m.status==='accepted'&&m.online))return;const record=await window.roomSecurity.response({...JSON.parse(event.data),memberId:p.member.id});if(p.captions!==channel||peers.get(p.member.id)!==p)return;if(record.kind==='preview')liveCaptions.receive(p.member,JSON.parse(record.text));else if(record.kind==='lesson')window.lessonPresenter?.receive(p.member,JSON.parse(record.text));}catch{window.classDiagnostics?.note('preview_error');}});};}
 
 
@@ -51,7 +154,7 @@ const latestRecord=role=>[...records.values()].filter(r=>recordRole(r)===role&&r
 const translationLanes=new Map();
 async function loadLatestTranscripts(){const page=await api('transcripts?latest=true');for(const t of page.records)addRecord(t);transcriptCursor=page.cursor||'0';historyCursor=page.records[0]?.seq||'0';olderButton.hidden=!page.more;transcriptsLoaded=true;}
 olderButton.onclick=()=>busy(olderButton,async()=>{const page=await api('transcripts?before='+historyCursor);for(const t of page.records)addRecord(t);historyCursor=page.records[0]?.seq||historyCursor;olderButton.hidden=!page.more;});
-const localTracks=()=>[audioStream?.getAudioTracks()[0]||null,cameraStream?.getVideoTracks()[0]||null,screenStream?.getVideoTracks()[0]||null,screenStream?.getAudioTracks()[0]||null];
+const localTracks=()=>[audioStream?.getAudioTracks()[0]||null,cameraStream?.getVideoTracks()[0]||null,broadcast?.getVideoTracks()[0]||null,broadcast?.getAudioTracks()[0]||null];
 function toast(text){$('toast').textContent=text;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',4500)}
 async function api(action,body,global=false){
  const endpoint=global?'/api/'+action:`/api/rooms/${roomId}/${action}`;
@@ -104,9 +207,8 @@ function renderState(){
  for(const [id,p]of peers){if(!online.some(m=>m.id===id&&m.generation===p.member.generation)){p.pc.close();p.tile.remove();p.soundRetry.remove();peers.delete(id)}}
  if(approved&&!state.ended)for(const m of online.filter(m=>m.id!==me.id)){
   if(!peers.has(m.id)&&me.id<m.id){const p=createPeer(m,true);p.ready=offer(p,m.id).catch(e=>{$('mediaStatus').textContent=e.message;p.pc.close();p.tile.remove();p.soundRetry.remove();if(peers.get(m.id)===p)peers.delete(m.id)})}
-  const p=peers.get(m.id);if(p){p.member=m;p.screenAudio.muted=!m.media?.screen;if(!m.media?.screen)p.soundRetry.hidden=true;else if(p.screenAudio.paused)p.playScreenAudio();p.video.hidden=!m.media?.camera;p.avatar.hidden=!!m.media?.camera;if(!m.media?.camera)p.retry.hidden=true;else if(p.video.paused)p.playCamera();}
+  const p=peers.get(m.id);if(p){p.member=m;p.video.hidden=!m.media?.camera;p.avatar.hidden=!!m.media?.camera;if(!m.media?.camera)p.retry.hidden=true;else if(p.video.paused)p.playCamera();}
  }
- if(!screenStream){const remoteScreens=online.filter(m=>m.media?.screen&&m.id!==me.id);const presenter=remoteScreens.find(m=>m.role==='teacher')||remoteScreens[0];if(presenter){showScreen(peers.get(presenter.id)?.screen||null,presenter.name+' está compartilhando',false)}else{$('screenStage').hidden=true;$('screenVideo').srcObject=null}}
  for(const t of state.transcripts||[])addRecord(t);
  if(me.status==='rejected'){cleanup();$('mediaStatus').textContent='A professora recusou sua entrada.'}
  window.essentialRoom?.sync(state,closing||finished?null:admitStudent);
@@ -116,16 +218,52 @@ function createPeer(member,initiator){
  const pc=new RTCPeerConnection({iceServers:state.iceServers});const tile=document.createElement('article');tile.className='tile remote';tile.dataset.name=member.name;tile.dataset.role=member.role;const avatar=document.createElement('div');avatar.className='avatar';avatar.textContent=member.name[0];const video=document.createElement('video');video.autoplay=true;video.playsInline=true;video.muted=true;video.style.transform='none';video.hidden=true;const audio=document.createElement('audio');audio.autoplay=true;const label=document.createElement('div');label.className='tilelabel';label.textContent=member.name;const info=document.createElement('div');info.className='peerstate';info.textContent='Conectando…';tile.append(avatar,video,audio,label,info);$('tiles').append(tile);
  const retry=document.createElement('button');retry.type='button';retry.className='remote-video-retry';retry.textContent='Mostrar câmera';retry.hidden=true;tile.append(retry);
  const screenAudio=document.createElement('audio');screenAudio.autoplay=true;const soundRetry=document.createElement('button');soundRetry.type='button';soundRetry.className='screen-audio-retry';soundRetry.textContent='Ouvir som compartilhado';soundRetry.hidden=true;tile.append(screenAudio);document.querySelector('.screen-actions').prepend(soundRetry);for(const output of [audio,screenAudio])window.meetingDevices?.applyOutput(output).catch(()=>{});const playScreenAudio=()=>{if(!screenAudio.srcObject||screenAudio.muted||pc.connectionState==='closed')return;screenAudio.play().then(()=>{soundRetry.hidden=true}).catch(()=>{soundRetry.hidden=false;});};soundRetry.onclick=playScreenAudio;
- const p={pc,tile,video,avatar,audio,retry,screenAudio,soundRetry,playScreenAudio,member,screen:new MediaStream(),candidates:[],ready:Promise.resolve()};
+ const p={pc,tile,video,avatar,audio,retry,screenAudio,soundRetry,playScreenAudio,member,screen:null,candidates:[],ready:Promise.resolve()};
  const playCamera=()=>{if(!video.srcObject||pc.connectionState==='closed')return;video.play().then(()=>{retry.hidden=true}).catch(error=>{if(error.name==='AbortError')return;retry.hidden=false;info.textContent='Clique para mostrar a câmera';});};retry.onclick=playCamera;video.addEventListener('loadeddata',playCamera);video.addEventListener('canplay',playCamera);p.playCamera=playCamera;peers.set(member.id,p);
  pc.ondatachannel=e=>receiveLiveChannel(p,e.channel);if(initiator)receiveLiveChannel(p,pc.createDataChannel('aula-live-v1'));
- if(initiator){for(const kind of ['audio','video','video','audio'])pc.addTransceiver(kind,{direction:'sendrecv'});bindTracks(p)}
+ if(initiator){for(const kind of ['audio','video','video','audio'])pc.addTransceiver(kind,{direction:'sendrecv'});}
  pc.onicecandidate=e=>{if(e.candidate)api('signal',{to:member.id,type:'ice',payload:e.candidate.toJSON()}).catch(()=>{})};
- pc.ontrack=e=>{const index=pc.getTransceivers().indexOf(e.transceiver);const s=new MediaStream([e.track]);if(index===0){audio.srcObject=s;audio.play().catch(()=>toast('Clique na sala para permitir o áudio do aluno.'))}else if(index===1){video.srcObject=s;e.track.addEventListener('unmute',()=>{playCamera();syncLesson();});playCamera();syncLesson()}else if(index===3){screenAudio.srcObject=s;screenAudio.muted=!p.member.media?.screen;e.track.addEventListener('unmute',playScreenAudio);playScreenAudio()}else if(index===2){p.screen=s;if(p.member.media?.screen&&!screenStream){$('screenVideo').srcObject=s;$('screenStage').hidden=false;$('screenOwner').textContent=p.member.name+' está compartilhando';$('stopScreen').hidden=true}}};
+ pc.ontrack=e=>{const index=pc.getTransceivers().indexOf(e.transceiver);const s=new MediaStream([e.track]);if(index===0){audio.srcObject=s;audio.play().catch(()=>toast('Clique na sala para permitir o áudio do aluno.'))}else if(index===1){video.srcObject=s;e.track.addEventListener('unmute',()=>{playCamera();syncLesson();});playCamera();syncLesson()}else if(index===3){screenAudio.srcObject=s;screenAudio.muted=screenChoice!==shareId(p.member);e.track.addEventListener('unmute',playScreenAudio);playScreenAudio()}else if(index===2){
+   p.screen=s;
+   const received=()=>{if(peers.get(p.member.id)!==p||finished)return;syncLesson();if($('screenVideo').srcObject===s)$('screenVideo').play().catch(()=>{});};
+   e.track.addEventListener('unmute',received);received();
+  }};
  pc.onconnectionstatechange=()=>{if(['failed','connected'].includes(pc.connectionState))window.classDiagnostics?.note('rtc_'+pc.connectionState);tile.classList.toggle('connected',pc.connectionState==='connected');info.textContent=pc.connectionState==='connected'?'Conectado':pc.connectionState==='failed'?'Falha de conexão':pc.connectionState==='disconnected'?'Reconectando…':'Conectando…';if(pc.connectionState==='failed')$('mediaStatus').textContent='Falha na chamada com '+member.name+'. Redes externas podem exigir servidor TURN.'};return p;
 }
-async function bindTracks(p){await Promise.all(p.pc.getTransceivers().map((t,i)=>{t.direction='sendrecv';return t.sender.replaceTrack(localTracks()[i]||null)}))}
-async function updateTracks(){syncLesson();if(state){window.lessonCompanion?.sync({state,cameraStream,peers});window.meetingDevices?.sync(state,rawCameraStream);}await Promise.all([...peers.values()].map(bindTracks));if(state?.you.status==='accepted'&&!state.ended)await api('media',{camera:!!cameraStream,microphone:!!audioStream,screen:!!screenStream})}
+function bindTracks(p){
+ // Read current tracks when the preceding switch finishes, never replay stale media.
+ const bind=async()=>{
+  if(p.pc.signalingState==='closed')return;
+  const tracks=localTracks();
+  await Promise.all(p.pc.getTransceivers().map(async(t,i)=>{
+   if(t.direction!=='sendrecv')t.direction='sendrecv';
+   const next=tracks[i]||null;
+   if(t.sender.track!==next)await t.sender.replaceTrack(next);
+  }));
+ };
+ p.binding=(p.binding||Promise.resolve()).catch(()=>{}).then(bind);
+ return p.binding;
+}
+let mediaQueue=Promise.resolve(),lastMedia='';
+async function updateTracks(){
+ syncLesson();
+ if(state){window.lessonCompanion?.sync({state,cameraStream,peers});window.meetingDevices?.sync(state,rawCameraStream);}
+ await Promise.all([...peers.values()].map(async p=>{
+  try{await bindTracks(p);}catch(error){if(peers.get(p.member.id)===p&&p.pc.signalingState!=='closed')throw error;}
+ }));
+ if(state?.you.status!=='accepted'||state.ended)return;
+ const announce=async()=>{
+  if(finished||state.ended)return;
+  const payload={camera:!!cameraStream,microphone:!!audioStream,screen:!!screenStream,shareKey};
+  const signature=JSON.stringify(payload);
+  if(lastMedia===signature)return;
+  lastMedia='';
+  await api('media',payload);
+  lastMedia=signature;
+ };
+ mediaQueue=mediaQueue.catch(()=>{}).then(announce);
+ return mediaQueue;
+}
 async function offer(p,to){await bindTracks(p);await p.pc.setLocalDescription(await p.pc.createOffer());await api('signal',{to,type:'offer',payload:p.pc.localDescription.toJSON()})}
 async function signal(data){let p=peers.get(data.from);const member=state.members.find(m=>m.id===data.from);if(!member||data.toGeneration!==state.you.generation||data.fromGeneration!==member.generation)return;if(!p)p=createPeer(member,false);
  if(data.type==='ice'){if(p.pc.remoteDescription)await p.pc.addIceCandidate(data.payload);else p.candidates.push(data.payload);return}
@@ -164,7 +302,7 @@ async function toggleCamera(){
       cameraStream=next;const sending=updateTracks();showCameraPreview(next).catch(()=>{});await sending;if(!next||ticket!==cameraGeneration||rawCameraStream!==source||finished||cameraStream!==next)return;cameraHealthStop=window.cameraHealth?.watch(source,next,async error=>{if(ticket!==cameraGeneration||rawCameraStream!==source||cameraStream!==next||finished)return;cameraHealthStop?.();cameraHealthStop=null;if(window.backgroundBlur?.enabled?.()){await window.backgroundBlur.fail();return;}await publish(source);window.backgroundBlur?.detach();window.beautyCamera?.detach();$('mediaStatus').textContent=error.message+' Restaurei a câmera original para manter sua imagem na aula. Desligue e ligue a câmera para tentar os efeitos novamente.';});};
     await window.backgroundBlur.attach(source,publish);
     if(ticket===cameraGeneration&&rawCameraStream===source&&!finished)window.beautyCamera?.attach(source,async next=>{if(ticket===cameraGeneration&&rawCameraStream===source&&!finished)await window.backgroundBlur.attach(next,publish)}).catch(error=>{$('mediaStatus').textContent='Filtro indisponível: '+error.message;});
-   }catch(error){window.classDiagnostics?.fault('camera_error');source?.getTracks().forEach(t=>t.stop());if(ticket===cameraGeneration){releaseCamera();await showCameraPreview(null);await updateTracks().catch(()=>{});window.meetingUI.controlLabel('camera','Ligar câmera');$('camera').setAttribute('aria-pressed','false');}throw Error(error.name==='NotReadableError'?'O navegador não conseguiu iniciar a câmera. Feche outras abas da aula, Meet, Zoom ou o aplicativo Câmera e tente novamente.':mediaError(error));}
+   }catch(error){window.classDiagnostics?.fault(error.name==='NotReadableError'?'camera_busy':error.name==='NotAllowedError'?'camera_permission':'camera_error');source?.getTracks().forEach(t=>t.stop());if(ticket===cameraGeneration){releaseCamera();await showCameraPreview(null);await updateTracks().catch(()=>{});window.meetingUI.controlLabel('camera','Ligar câmera');$('camera').setAttribute('aria-pressed','false');}throw Error(error.name==='NotReadableError'?'O navegador não conseguiu iniciar a câmera. Feche outras abas da aula, Meet, Zoom ou o aplicativo Câmera e tente novamente.':mediaError(error));}
   }
   if(finished||closing)return;
   await showCameraPreview(cameraStream);window.meetingUI.controlLabel('camera',rawCameraStream?'Desligar câmera':'Ligar câmera');$('camera').setAttribute('aria-pressed',String(!!rawCameraStream));await updateTracks();
@@ -174,8 +312,13 @@ async function toggleCamera(){
 function releaseCamera(){cameraHealthStop?.();cameraHealthStop=null;window.backgroundBlur?.detach();window.beautyCamera?.detach();for(const stream of new Set([cameraStream,rawCameraStream]))stream?.getTracks().forEach(t=>t.stop());cameraStream=rawCameraStream=null;}
 $('camera').onclick=()=>busy($('camera'),toggleCamera);
 window.meetingDevices?.configure({settled:kind=>kind==='camera'?cameraOperation:kind==='microphone'?micOperation:Promise.resolve(),active:kind=>kind==='camera'?!!rawCameraStream:kind==='microphone'?!!audioStream:true,camera:active=>busy($('camera'),async()=>{if(rawCameraStream)await toggleCamera();if(active)await toggleCamera();}),microphone:active=>{micOperation=busy($('mic'),async()=>{if(audioStream)await stopMic();if(active)await startMic();}).finally(()=>micOperation=null);return micOperation;},speaker:async()=>{await Promise.all([...peers.values()].flatMap(p=>[window.meetingDevices.applyOutput(p.audio),window.meetingDevices.applyOutput(p.screenAudio)]));}});
-$('share').onclick=()=>busy($('share'),async()=>{if(screenStream){await stopScreen();return}try{toast('Marque Compartilhar áudio na janela do navegador. Para PowerPoint, escolha a tela inteira com áudio do sistema.');screenStream=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:15,max:30}},audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false,restrictOwnAudio:true},systemAudio:'include',windowAudio:'system',surfaceSwitching:'include',selfBrowserSurface:'exclude'});const track=screenStream.getVideoTracks()[0];if('contentHint' in track)track.contentHint='detail';track.onended=stopScreen;const sound=screenStream.getAudioTracks()[0];if(sound){sound.contentHint='music';sound.onended=()=>{$('shareAudioStatus').textContent='O som compartilhado foi interrompido. Pare e compartilhe novamente com áudio.'};$('shareAudioStatus').textContent='Som da tela sendo compartilhado.'}else{$('shareAudioStatus').textContent='Compartilhamento sem som. Pare e compartilhe novamente marcando Compartilhar áudio.'} $('screenStage').hidden=false;$('screenVideo').srcObject=screenStream;$('screenOwner').textContent='Você está compartilhando a tela';$('stopScreen').hidden=false;window.meetingUI.controlLabel('share','Parar tela');await $('screenVideo').play();await updateTracks()}catch(e){if(e.name!=='NotAllowedError')window.classDiagnostics?.fault('share_error');throw new Error(mediaError(e))}});
-async function stopScreen(keepDeck=false){clearInterval(deckFrameTimer);if(keepDeck!==true)window.lessonPresenter?.stopDeck();if(!screenStream)return;screenStream.getTracks().forEach(t=>t.stop());screenStream=null;$('shareAudioStatus').textContent='';$('screenStage').hidden=true;$('screenVideo').srcObject=null;window.meetingUI.controlLabel('share','Compartilhar tela');await updateTracks().catch(()=>{})}
+$('share').onclick=()=>busy($('share'),async()=>{if(screenStream){await stopScreen();return}try{toast('Marque Compartilhar áudio na janela do navegador. Para PowerPoint, escolha a tela inteira com áudio do sistema.');const captured=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:15,max:30}},audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false,restrictOwnAudio:true},systemAudio:'include',windowAudio:'system',surfaceSwitching:'include',selfBrowserSurface:'exclude'});
+ if(finished||closing||state.ended){captured.getTracks().forEach(t=>t.stop());return;}
+ screenStream=captured;shareKey=crypto.randomUUID();
+ window.classDiagnostics?.note('screen_requested');
+ const track=screenStream.getVideoTracks()[0];if('contentHint' in track)track.contentHint='detail';track.onended=stopScreen;const sound=screenStream.getAudioTracks()[0];if(sound){sound.contentHint='music';sound.onended=()=>{$('shareAudioStatus').textContent='O som compartilhado foi interrompido. Pare e compartilhe novamente com áudio.'};$('shareAudioStatus').textContent='Som da tela sendo compartilhado.'}else{$('shareAudioStatus').textContent='Compartilhamento sem som. Pare e compartilhe novamente marcando Compartilhar áudio.'} window.meetingUI.controlLabel('share','Parar tela');await updateTracks();
+ }catch(e){if(screenStream)await stopScreen();if(e.name!=='NotAllowedError')window.classDiagnostics?.fault('share_error');throw new Error(mediaError(e))}});
+async function stopScreen(keepDeck=false){clearInterval(deckFrameTimer);if(keepDeck!==true)window.lessonPresenter?.stopDeck();if(!screenStream)return;screenStream.getTracks().forEach(t=>t.stop());screenStream=null;shareKey='';window.classDiagnostics?.note('screen_stopped');$('shareAudioStatus').textContent='';window.meetingUI.controlLabel('share','Compartilhar tela');await updateTracks().catch(()=>{})}
 $('stopScreen').onclick=stopScreen;
 async function sendRecord(b,key){if(sending.has(key))return;sending.add(key);try{const t=await api('transcript',b);if(t.clientId!==b.clientId)throw Error('Falta confirmação desta fala.');window.classDiagnostics?.note('saved',{seq:Number(t.seq)});await window.durableQueue.remove(queueId(key));pendingWrites.delete(key);addRecord(t)}catch(error){window.classDiagnostics?.fault('save_failed');pendingWrites.set(key,b);$('mediaStatus').textContent='Uma fala ainda não foi salva. Tentaremos reenviar.'}finally{sending.delete(key);updateSyncStatus()}}
 async function postText(text,kind='speech',liveTurnId,translations,spokenLanguage){if(!text.trim()||state?.ended)return;const rawText=text;if(kind==='speech')text=window.educationalQuotes?.format(text,spokenLanguage||state.you.language)||text;const key=crypto.randomUUID();let b={text,rawText,kind,liveTurnId,translations,spokenLanguage,clientId:key,capturedAt:new Date().toISOString(),punctuation:window.localASR?.punctuationEnabled()!==false};if(kind==='speech'&&b.punctuation)window.captionUI?.phase('Pontuando a fala…');try{b=await window.roomSecurity.encode(b)}catch(error){$('mediaStatus').textContent='Não foi possível proteger a fala: '+error.message;return}pendingWrites.set(key,b);addRecord({id:'pending:'+key,clientId:key,memberId:state.you.id,name:state.you.name,language:spokenLanguage||state.you.language,at:b.capturedAt,text,rawText,kind,liveTurnId,translations,pending:true});try{await window.durableQueue.put({id:queueId(key),clientId:key,roomId,memberId:state.you.id,body:b})}catch{$('mediaStatus').textContent='Fila persistente indisponível: mantenha esta aba aberta até salvar.'}updateSyncStatus();return sendRecord(b,key)}
@@ -300,7 +443,7 @@ function queueTranslation(record){
 async function exportTranscript(){
  $('exportStatus').textContent='Organizando a transcrição…';await window.chineseScript?.ready();const displayChinese=(text,language)=>window.chineseScript?.format(text,language)||text;try{const fresh=await api('state');if(fresh.incremental){fresh.transcripts=[];let after='0',more=true;while(more){const page=await api('transcripts?after='+after);fresh.transcripts.push(...page.records);for(const t of page.records)addRecord(t);after=page.cursor;more=page.more;}}else for(const t of fresh.transcripts)addRecord(t);await translationQueue;let missing=0;const lines=[fresh.title,'Início: '+fresh.startedAt,'Transcrição automática — pode conter erros ou omissões.','Versões: '+names[state.teacherLanguage]+' ⇄ '+names[state.studentLanguage],''];for(const t of fresh.transcripts){const r=records.get(t.id);const target=translationTarget(t.language),translated=r?.translations[target];lines.push(`[${new Date(t.at).toLocaleTimeString('pt-BR')}] ${t.name} (${names[t.language]})${t.kind==='gap'?' — INTERRUPÇÃO':t.kind==='typed'?' — TEXTO DIGITADO':''}`,displayChinese(t.text,t.language));if(t.rawText&&t.rawText!==t.text)lines.push('Reconhecimento bruto: '+t.rawText);if(t.punctuation==='unavailable')lines.push('[Pontuação automática indisponível neste trecho]');if(t.language!==target){lines.push(names[target]+': '+(translated?displayChinese(translated,target):'[Tradução indisponível: original preservado]'));if(!translated)missing++}lines.push('')}if(pendingWrites.size){lines.push('Falas locais ainda não sincronizadas:');for(const b of pendingWrites.values()){const local=b.payload?await window.roomSecurity.response({payload:b.payload,memberId:state.you.id,clientId:b.clientId}):b;lines.push(local.text)}}downloadText(lines.join('\n'),'aula-global-transcricao.txt');$('exportStatus').textContent=missing?`Arquivo baixado. ${missing} trecho(s) ainda sem tradução. ${profile?.remoteTranslation?'Tente traduzir novamente e baixe o arquivo.':'Prepare os idiomas e baixe novamente.'}`:'Transcrição baixada com sucesso.';}catch(e){$('exportStatus').textContent=e.message;if(records.size)downloadText('Transcrição parcial — somente os trechos disponíveis neste navegador.\n\n'+[...records.values()].map(r=>r.data.name+': '+r.data.text+'\n'+(r.translations[translationTarget(r.data.language)]||'[sem tradução]')).join('\n\n'),'aula-global-transcricao-local.txt');}}
 $('download').onclick=()=>{$('endTitle').textContent=finished?'Reunião encerrada':'Transcrição até agora';$('endDialog').showModal()};$('finalDownload').onclick=()=>busy($('finalDownload'),exportTranscript);$('closeEnd').onclick=()=>$('endDialog').close();$('returnHome').onclick=()=>location.assign('/');
-function cleanup(){window.classDiagnostics?.stop();window.essentialRoom?.close();cameraHealthStop?.();cameraHealthStop=null;cancelRecognitionStart();clearInterval(deckFrameTimer);clearTimeout(lessonResyncTimer);window.lessonPresenter?.destroy();cameraGeneration++;liveCaptions.close();$('retryCaptions').hidden=true;speechGrouper.abort();window.deviceASR?.abort();window.paraformerASR?.abort();window.speechEngine?.abort();window.captionUI?.closeFloating();window.lessonCompanion?.close();window.lessonVoice?.close();window.lessonClock?.destroy();window.meetingDevices?.close();window.backgroundBlur?.detach();window.beautyCamera?.close();for(const s of [cameraStream,rawCameraStream,audioStream,screenStream])s?.getTracks().forEach(t=>t.stop());cameraStream=rawCameraStream=audioStream=screenStream=null;for(const p of peers.values()){p.pc.close();p.soundRetry.remove();}$('selfVideo').srcObject=null;$('selfVideo').hidden=true;$('selfPlaceholder').hidden=false;$('screenStage').hidden=true;}
+function cleanup(){clearTimeout(screenTimer);askScreen.close();shareNotice.hidden=true;window.classDiagnostics?.stop();window.essentialRoom?.close();cameraHealthStop?.();cameraHealthStop=null;cancelRecognitionStart();clearInterval(deckFrameTimer);clearTimeout(lessonResyncTimer);window.lessonPresenter?.destroy();cameraGeneration++;liveCaptions.close();$('retryCaptions').hidden=true;speechGrouper.abort();window.deviceASR?.abort();window.paraformerASR?.abort();window.speechEngine?.abort();window.captionUI?.closeFloating();window.lessonCompanion?.close();window.lessonVoice?.close();window.lessonClock?.destroy();window.meetingDevices?.close();window.backgroundBlur?.detach();window.beautyCamera?.close();for(const s of [cameraStream,rawCameraStream,audioStream,screenStream])s?.getTracks().forEach(t=>t.stop());cameraStream=rawCameraStream=audioStream=screenStream=null;for(const p of peers.values()){p.pc.close();p.soundRetry.remove();}$('selfVideo').srcObject=null;$('selfVideo').hidden=true;$('selfPlaceholder').hidden=false;$('screenStage').hidden=true;}
 function finish(){finished=true;$('returnHome').hidden=false;clearTimeout(pollTimer);cleanup();$('roomStatus').textContent=state.ended?'Reunião encerrada':'Você saiu da reunião';$('transcriptStatus').textContent='FINALIZADA';for(const id of ['camera','mic','share','leave','sendMessage'])$(id).disabled=true;$('endTitle').textContent=state.ended?'Reunião encerrada':'Você saiu da reunião';if(state.you.role==='teacher'&&state.ended&&new URLSearchParams(location.search).get('review')!=='1'){location.replace('/');return;}$('endDialog').showModal();$('prepareTranslate').disabled=false;}
 function confirmEnd(){return new Promise(resolve=>{const dialog=$('confirmEnd');dialog.showModal();const answer=value=>{dialog.close();resolve(value)};$('confirmEndYes').onclick=()=>answer(true);$('confirmEndNo').onclick=()=>answer(false);dialog.oncancel=()=>resolve(false)})}
 $('leave').onclick=()=>busy($('leave'),async()=>{if(state.you.role==='teacher'&&!await confirmEnd())return;closing=true;await stopMic();for(const [key,b]of pendingWrites)await sendRecord(b,key);if(pendingWrites.size){closing=false;throw new Error('Há falas que ainda não foram salvas. Aguarde a conexão ou baixe a transcrição antes de encerrar.')}try{if(state.you.role==='teacher')state=await api('end',{});else await api('leave',{});if(!state.incremental&&!finished)finish();else if(state.incremental&&state.ended&&!finished)finish();else if(state.incremental&&state.you.role!=='teacher'&&!finished)finish();}catch(e){closing=false;throw e}});

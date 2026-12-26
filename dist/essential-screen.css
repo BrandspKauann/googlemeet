@@ -196,3 +196,15 @@
   #meeting.presenting #screenStage .lesson-annotations-toolbar select{height:28px}
   #meeting.presenting #screenStage #screenViewport{border-radius:13px}
 }
+
+#askScreen{width:min(400px,92vw);border:1px solid #e3def8;border-radius:23px;box-shadow:0 24px 80px #19104838;color:#23203e;background:#fff;padding:26px;}
+#askScreen::backdrop{background:#1711304d}
+#askScreen h2{font-size:21px;margin:0 0 12px}
+#askScreen p{line-height:1.55;color:#52516f;overflow-wrap:anywhere}
+#askScreen div{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+#askScreen button{font:600 14px system-ui;padding:11px 18px;border-radius:22px;border:0;background:#efedfa;color:#42368e;cursor:pointer}
+#askScreen #acceptScreen{background:#5740e5;color:white}
+#meeting #shareNotice:not([hidden]){display:block;position:fixed;bottom:90px;left:50%;transform:translateX(-50%);padding:10px 17px;border-radius:18px;color:white;background:#322c5e;font:500 14px/1.4 system-ui;width:max-content;max-width:85vw;z-index:80;pointer-events:none}
+#meeting #pickScreen:not([hidden]){display:block;border:1px solid #dbd5fa;background:#fff;color:#403282;max-width:min(30vw,170px);border-radius:18px;font:600 13px system-ui;padding:6px 10px;cursor:pointer}
+#meeting #screenStage .screenhead:has(#pickScreen:not([hidden])){flex-wrap:wrap}
+#meeting #screenStage .screen-actions:has(#pickScreen:not([hidden])){flex-wrap:wrap;max-width:100%}

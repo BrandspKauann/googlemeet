@@ -17,9 +17,9 @@ function setup(){
  return {window,raw,workers,clones,outputs,published,slider:element('backgroundBlurIntensity'),controls:element('backgroundBlurControls'),button:element('backgroundBlur'),status:element('backgroundBlurStatus'),publish:async stream=>published.push(stream)};
 }
 
-test('blur publishes only prepared output and owns cloned/output tracks, not the camera',async()=>{
+test('blur immediately publishes only the protected output and owns cloned/output tracks, not the camera',async()=>{
  const s=setup();await s.window.backgroundBlur.attach(s.raw,s.publish);assert.equal(s.published.at(-1),s.raw);
- const starting=s.button.onclick();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(s.published.at(-1),null);
+ const starting=s.button.onclick();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(s.published.at(-1).tracks[0],s.outputs[0]);assert.ok(!s.published.includes(null));
  const worker=s.workers[0];assert.equal(worker.transfer.length,2);worker.reply({type:'ready'});await starting;
  assert.equal(s.published.at(-1).tracks[0],s.outputs[0]);assert.equal(s.button.attributes['aria-pressed'],'true');
  s.window.backgroundBlur.detach();assert.equal(s.clones[0].stopped,true);assert.equal(s.outputs[0].stopped,true);assert.equal(worker.terminated,true);
@@ -57,7 +57,7 @@ test('blur downsamples only the background and preserves the camera resolution t
  const outputs=[],inputs=[];
  class Canvas{
   constructor(width,height){Object.assign(this,{width,height})}
-  getContext(){return {clearRect(){},drawImage(){},putImageData(){},createImageData:()=>({data:new Uint8ClampedArray(4)})}}
+  getContext(){return {fillRect(){},clearRect(){},drawImage(){},putImageData(){},createImageData:()=>({data:new Uint8ClampedArray(4)})}}
  }
  const model={getLabels:()=>['person'],close(){},segmentForVideo(input,now,cb){
   inputs.push([input.width,input.height]);cb({confidenceMasks:[{width:1,height:1,getAsFloat32Array:()=>[1]}]});
@@ -66,7 +66,23 @@ test('blur downsamples only the background and preserves the camera resolution t
   FilesetResolver:{forVisionTasks:async()=>({})},ImageSegmenter:{createFromOptions:async()=>model}};
  const worker=fs.readFileSync('browser-beauty/background-worker.js','utf8');
  vm.runInNewContext(worker.slice(worker.indexOf('let stopped=')),context);
- await context.run({readable:{getReader:()=>({read:async()=>frames.length?{value:frames.shift()}:{done:true},cancel:async()=>{}})},writable:{getWriter:()=>({write:async()=>{},abort:async()=>{}})}});
+ await context.run({readable:{getReader:()=>({read:async()=>{await new Promise(r=>setImmediate(r));return frames.length?{value:frames.shift()}:{done:true}},cancel:async()=>{}})},writable:{getWriter:()=>({write:async()=>{},abort:async()=>{}})}});
  assert.deepEqual(inputs,[[960,540],[960,540]]);
  assert.deepEqual(outputs,[[1920,1080],[1280,720]]);
+});
+
+test('model failure keeps moving privacy frames without copying the full source to the output',async()=>{
+ const input=[1,2,3].map(timestamp=>({displayWidth:640,displayHeight:360,timestamp,close(){}}));
+ const messages=[],written=[],draws=[];
+ class Canvas{
+  constructor(width,height){Object.assign(this,{width,height})}
+  getContext(){return {fillRect(){},drawImage:(source)=>{if(this.width===640)draws.push(source.width)}}}
+ }
+ const context={self:{postMessage:e=>messages.push(e.type)},performance,OffscreenCanvas:Canvas,
+  VideoFrame:class{constructor(c,opts){this.timestamp=opts.timestamp}close(){}},
+  FilesetResolver:{forVisionTasks:async()=>{throw Error('offline')}}};
+ const worker=fs.readFileSync('browser-beauty/background-worker.js','utf8');
+ vm.runInNewContext(worker.slice(worker.indexOf('let stopped=')),context);
+ await context.run({readable:{getReader:()=>({read:async()=>input.length?{value:input.shift()}:{done:true},cancel:async()=>{}})},writable:{getWriter:()=>({write:async f=>written.push(f.timestamp),abort:async()=>{}})}});
+ assert.deepEqual(written,[1,2,3]);assert.deepEqual(draws,[12,12,12]);assert.ok(messages.includes('fallback'));
 });

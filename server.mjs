@@ -101,7 +101,23 @@ export function createApp(dataDir=path.join(root,'data'),asrConfig={url:'http://
     if(action==='signal'){
      const target=r.members.find(x=>x.id===b.to&&x.online&&x.status==='accepted');if(!target)fail(404,'Participante desconectado.');if(!['offer','answer','ice'].includes(b.type))fail(400,'Sinal inválido.');emit(r,'signal',{from:m.id,fromGeneration:m.generation||0,toGeneration:target.generation||0,type:b.type,payload:b.payload},target.id);json({ok:true});return;
     }
-    if(action==='media'){m.media={camera:!!b.camera,microphone:!!b.microphone,screen:!!b.screen};emit(r,'members',{});json({ok:true});return}
+    if(action==='present'){
+     if(m.role!=='teacher')fail(403,'Apenas professora.');
+     const target=r.members.find(x=>x.id===b.id&&x.status==='accepted'&&x.media?.screen&&x.media.shareKey&&x.media.shareKey===b.key);
+     if(!target)fail(409,'Compartilhamento já encerrado.');
+     if(b.decline)target.media.denied=true;else m.media.focus=target.id+':'+b.key;
+     json({ok:true});return
+    }
+    if(action==='media'){
+     const previous=m.media||{};
+     m.media={camera:!!b.camera,microphone:!!b.microphone,screen:!!b.screen};
+     if(m.role==='teacher'&&previous.focus)m.media.focus=previous.focus;
+     if(b.screen&&typeof b.shareKey==='string'&&/^[0-9a-f-]{36}$/.test(b.shareKey)){
+      m.media.shareKey=b.shareKey;
+      if(previous.shareKey===b.shareKey&&previous.denied)m.media.denied=true;
+     }
+     emit(r,'members',{});json({ok:true});return
+    }
     if(action==='transcript'){
      const original=text(b.text,2000);if(!original)fail(400,'Fala vazia.');const clientId=text(b.clientId,80);const existing=r.transcripts.find(t=>t.memberId===m.id&&clientId&&t.clientId===clientId);if(existing){json(existing);return}
      const kind=b.kind==='gap'?'gap':b.kind==='typed'?'typed':'speech';let displayed=original,punctuation=kind==='speech'?'off':'unchanged';const capturedAt=new Date().toISOString();

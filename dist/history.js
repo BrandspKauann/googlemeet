@@ -5,12 +5,27 @@
  document.documentElement.lang=zh?'zh-CN':'pt-BR';
  const date=at=>new Date(at).toLocaleString(zh?'zh-CN':'pt-BR');
  const messages={
+  camera_busy:['Câmera ocupada ou indisponível','摄像头被占用或不可用'],camera_permission:['Acesso à câmera negado','摄像头访问被拒绝'],screen_requested:['Captura de tela iniciada', '开始捕获屏幕'],
+  screen_waiting:['Aguardando imagem compartilhada', '等待共享画面'],
+  screen_received:['Primeiro quadro da tela exibido', '已显示共享屏幕首帧'],
+  screen_sending:['Envio de tela ativado', '开始发送屏幕'],
+  screen_declined:['Compartilhamento recusado', '已拒绝共享'],
+  screen_selected:['Apresentação selecionada', '已选择演示'],
+  screen_timeout:['Nenhuma imagem da tela em 8 s', '8 秒内未收到共享画面'],
+  screen_stopped:['Captura de tela encerrada', '已停止捕获屏幕'],
+  blur_start:['Desfoque iniciando', '背景虚化启动中'],
+  blur_ready:['Desfoque preparado', '背景虚化已就绪'],
+  blur_error:['Falha no desfoque', '背景虚化失败'],
+  blur_fallback:['Desfoque integral de proteção', '全画面模糊保护'],
+  server_share:['Servidor recebeu pedido de tela', '服务器收到屏幕共享请求'],
+  server_stop:['Servidor recebeu fim da tela', '服务器收到停止共享请求'],
+  server_teacher:['Sala criada pela professora', '老师已创建课堂'],
   join:['Entrou na sala','进入课堂'],leave:['Saiu da sala','离开课堂'],mic_on:['Microfone ligado','麦克风已开启'],mic_off:['Microfone desligado','麦克风已关闭'],mic_error:['Falha no microfone','麦克风错误'],
   asr_unavailable:['Serviço de voz indisponível','语音服务不可用'],asr_start:['Iniciando reconhecimento','开始识别'],asr_ready:['Reconhecimento ativo','识别中'],asr_error:['Falha no reconhecimento','识别错误'],asr_timeout:['Soniox demorou a responder','Soniox 超时'],asr_network:['Conexão de voz interrompida','语音连接中断'],asr_balance:['Saldo ou limite da Soniox','Soniox 余额或额度不足'],asr_retry:['Reconectando legendas','正在重新连接字幕'],asr_dropped:['Trecho filtrado','已过滤片段'],vad_unavailable:['Detector de voz indisponível','语音检测不可用'],
   audio:['Atividade de voz','语音活动'],no_audio:['Captura de áudio interrompida','音频采集中断'],no_tokens:['Áudio enviado sem texto no intervalo','本时段发送了音频但未收到文本'],speech:['Fala reconhecida','已识别发言'],missing_translation:['Fala sem tradução final','发言缺少最终翻译'],
   preview_in:['Prévia recebida sem tradução','收到原文预览'],preview_pair:['Prévia bilíngue recebida','收到双语预览'],preview_error:['Falha na prévia','预览失败'],displayed:['Legenda bilíngue exibida','已显示双语字幕'],displayed_single:['Legenda exibida em uma língua','仅显示一种语言'],save_failed:['Falha ao salvar a fala','发言保存失败'],saved:['Registro salvo','记录已保存'],network_down:['Conexão interrompida','网络中断'],network_up:['Conexão retomada','网络已恢复'],rtc_failed:['Falha na chamada','通话连接失败'],rtc_connected:['Chamada conectada','通话已连接'],camera_error:['Falha na câmera','摄像头错误'],share_error:['Falha no compartilhamento','屏幕共享失败'],client_error:['Erro no navegador','浏览器错误']
  };
- const alertCode=code=>/error|failed|timeout|network_down|asr_network|balance|missing|unavailable|no_audio|no_tokens|displayed_single/.test(code);
+ const alertCode=code=>/camera_busy|camera_permission|error|failed|timeout|fallback|network_down|asr_network|balance|missing|unavailable|no_audio|no_tokens|displayed_single/.test(code);
  let offset=0,room,mode='texts',items=[],version=0,alerts=false;
  const set=(id,pt,cn)=>$(id).textContent=tr(pt,cn);
  set('heading','Histórico e diagnóstico','课堂记录与诊断');set('back','← Voltar','← 返回');set('lessons','Minhas aulas','我的课堂');
