@@ -47,3 +47,12 @@ ALTER TABLE ag_rooms DROP CONSTRAINT IF EXISTS ag_rooms_student_language_check;
 ALTER TABLE ag_rooms ADD CONSTRAINT ag_rooms_student_language_check CHECK (student_language IN ('pt','en','es','zh','th','ru','ja','fr','ko','yue'));
 ALTER TABLE ag_participants DROP CONSTRAINT IF EXISTS ag_participants_language_check;
 ALTER TABLE ag_participants ADD CONSTRAINT ag_participants_language_check CHECK (language IN ('pt','en','es','zh','th','ru','ja','fr','ko','yue'));
+
+CREATE TABLE IF NOT EXISTS ag_diagnostics (
+ seq bigserial PRIMARY KEY, room_id text NOT NULL REFERENCES ag_rooms(id) ON DELETE CASCADE,
+ member_id text NOT NULL REFERENCES ag_participants(id) ON DELETE CASCADE,
+ batch_id uuid NOT NULL, events jsonb NOT NULL CHECK (jsonb_typeof(events)='array' AND jsonb_array_length(events) BETWEEN 1 AND 60),
+ received_at timestamptz NOT NULL DEFAULT now(), UNIQUE(member_id,batch_id)
+);
+CREATE INDEX IF NOT EXISTS ag_diagnostics_room_seq_idx ON ag_diagnostics(room_id,seq);
+CREATE INDEX IF NOT EXISTS ag_diagnostics_time_idx ON ag_diagnostics(received_at);

@@ -1,3 +1,4 @@
+import {readHistory,writeDiagnostics} from './history.mjs';
 import {sessionToken,setSessionCookie} from './session-cookie.mjs';
 import {requireTeacherInvite} from './teacher-invite.mjs';
 import {supportedLanguage} from './languages.mjs';
@@ -43,6 +44,10 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
     send({ok:true});return;
    }
    if(route==='me'){const u=await authUser();send({name:u.name,email:u.email});return}
+   if(route==='history'||route.startsWith('history/')){
+    if(req.method!=='GET')fail(405,'Método não permitido.');
+    send(await readHistory(query,(await authUser()).id,route,url.searchParams,fail));return;
+   }
    if(route==='rooms'&&req.method==='POST'){
     const u=await authUser(),b=await body(req),roomId=id(),memberId=id(),token=id();
     if(b.language==='yue')fail(400,'Cantonês não está disponível. Escolha outro idioma.');if(b.targetLanguage!==undefined&&!supportedLanguage(b.targetLanguage))fail(400,'Idioma de tradução inválido.');
@@ -59,6 +64,11 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
    }
    const token=req.headers.authorization?.replace(/^Bearer /,'');if(!token)fail(401,'Entrada não autorizada.');let member=(await query('SELECT * FROM ag_participants WHERE room_id=$1 AND token_hash=$2',[roomId,hash(token)]))[0];if(!member)fail(401,'Entrada não autorizada.');
    const accepted=()=>{if(member.status!=='accepted')fail(403,'Aguarde a aprovação da professora.')};const teacher=()=>{accepted();if(member.role!=='teacher')fail(403,'Somente a professora pode realizar esta ação.')};
+   if(action==='diagnostics'){
+    if(req.method!=='POST')fail(405,'Método não permitido.');
+    accepted();
+    send(await writeDiagnostics(query,room,member,await body(req),fail));return;
+   }
    await query("UPDATE ag_participants SET last_seen=now(),online=CASE WHEN status='accepted' THEN true ELSE online END WHERE id=$1",[member.id]);await finalize();
    async function roomState(rid,mid){
     const r=(await query('SELECT * FROM ag_rooms WHERE id=$1',[rid]))[0];const all=await query("SELECT *, (online AND last_seen>now()-interval '45 seconds') AS connected FROM ag_participants WHERE room_id=$1 ORDER BY CASE WHEN role='teacher' THEN 0 ELSE 1 END,id",[rid]);const self=all.find(m=>m.id===mid);const publicMember=m=>({id:m.id,name:m.name,language:m.language,role:m.role,status:m.status,online:!!m.connected,generation:m.generation,media:m.media});

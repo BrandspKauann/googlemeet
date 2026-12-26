@@ -1,5 +1,7 @@
 (() => {
   const dictionary={
+    'Histórico e diagnóstico':'课堂记录与诊断',
+    'As falas reconhecidas ficam no histórico criptografado da aula. O diagnóstico técnico guarda eventos por 30 dias, sem áudio nem texto.':'识别出的发言将加密保存在课堂记录中。技术诊断事件保留30天，不包含音频或对话内容。',
     "Pedido de entrada":"加入申请",
     "Pedidos de entrada":"加入申请",
     "Ver depois":"稍后处理",
