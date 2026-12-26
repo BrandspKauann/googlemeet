@@ -55,6 +55,7 @@
       write(row.role,original.classList.contains('from-teacher')?w.teacher:w.student);
       write(row.at,original.querySelector('time')?.textContent||'');
       const primary=original.querySelector('.conversation-primary'),secondary=original.querySelector('.conversation-original'),status=original.querySelector('small');
+      row.primary.translate=row.secondary.translate=false;
       write(row.primary,primary?.textContent||'');row.primary.lang=primary?.lang||'';
       write(row.secondary,secondary?.textContent||'');row.secondary.lang=secondary?.lang||'';row.secondary.hidden=!secondary?.textContent||secondary.hidden;
       write(row.status,status?.textContent||'');row.status.hidden=!status?.textContent||status.hidden;

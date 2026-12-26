@@ -231,6 +231,10 @@
     return {article,author,time,text,original,status};
   }
   function paint(n,{text,original,status,at,primaryLanguage,secondaryLanguage}) {
+    for(const line of [n.text,n.original]){
+      line.translate=false;
+      line.classList.add('notranslate');
+    }
     n.text.lang = primaryLanguage||'';
     n.original.lang = secondaryLanguage||'';
     n.text.textContent = text||'';

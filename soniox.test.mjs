@@ -112,3 +112,18 @@ for(const language of ['zh','pt'])test('WebRTC VAD gates only Soniox PCM and res
  const stopping=s.api.stop();await tick();assert.equal(ws.sent.at(-1),'');
  ws.message({finished:true});await stopping;assert.equal(s.gaps.length,0);
 });
+
+test('English teacher keeps English source and Chinese translation separate',async()=>{
+ const relay=createSonioxRelay({getKey:()=> 'test',fetcher:async()=>Response.json({api_key:'temporary'})});
+ const room={id:'r',teacher_language:'en',student_language:'zh'};
+ const {config}=await relay.session({id:'t',role:'teacher',language:'en'},room);
+ assert.deepEqual(config.language_hints,['en']);
+ assert.equal(config.language_hints_strict,true);
+ assert.equal(config.translation.target_language,'zh');
+ const student=await relay.session({id:'s',role:'student',language:'zh'},room);
+ assert.equal(student.config.translation.target_language,'en');
+ const s=harness(),a=s.api.accumulator((text,m)=>s.texts.push({text,...m}),p=>s.previews.push(p));
+ for(const final of [false,true])a.push({tokens:[token('Good morning',final),token('早上好',final,'translation'),...(final?[token('<end>')]:[])]});
+ for(const line of [...s.previews,...s.texts]){assert.equal(line.text,'Good morning');assert.equal(line.translation,'早上好');}
+ assert.equal(s.texts.length,1);
+});
