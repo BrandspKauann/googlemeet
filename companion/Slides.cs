@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.InteropServices;
 
 internal sealed class Slides {
     dynamic show, deck;
     readonly string file;
     readonly int index;
+    readonly bool wps;
     public readonly string Title;
     public int Page { get { return (int)show.View.Slide.SlideID; } }
     public int Position {get{return (int)show.View.Slide.SlideIndex;}}
@@ -13,20 +16,70 @@ internal sealed class Slides {
         get {
             try {
                 return (string)show.Presentation.FullName==file && (int)show.IsFullScreen!=0 &&
-                  (int)show.View.State==1 && Page>0 && (int)deck.Application.SlideShowWindows.Count==1;
+                  (int)show.View.State==1 && Page>0;
             } catch { return false; }
         }
     }
-    public Slides() {
-        dynamic app=Marshal.GetActiveObject("KWPP.Application");
-        if((int)app.SlideShowWindows.Count!=1)throw new InvalidOperationException();
-        show=app.SlideShowWindows.Item(1);
+    Slides(object window, bool isWps) {
+        show=window;
         deck=show.Presentation;
-        Title=(string)deck.Name;
+        wps=isWps;
+        string name=(string)deck.Name;
         file=(string)deck.FullName;
-        if(!Title.EndsWith(".pptx",StringComparison.OrdinalIgnoreCase)||!Available)
+        if(!name.EndsWith(".pptx",StringComparison.OrdinalIgnoreCase)||!Available)
             throw new InvalidOperationException();
+        Title=(wps?"WPS":"Microsoft PowerPoint")+" · "+name;
         index=Page;
+    }
+    public override string ToString(){return Title;}
+
+    static void AddShows(object application,List<Slides> result){
+        dynamic app=application;
+        string path=(string)app.Path;
+        bool isWps=path.IndexOf("Kingsoft",StringComparison.OrdinalIgnoreCase)>=0 ||
+                   path.IndexOf("WPS Office",StringComparison.OrdinalIgnoreCase)>=0;
+        dynamic shows=app.SlideShowWindows;
+        int count=shows.Count;
+        for(int i=1;i<=count;i++){
+            try{
+                var item=new Slides((object)shows.Item(i),isWps);
+                if(!result.Exists(s=>s.wps==item.wps && String.Equals(s.file,item.file,StringComparison.OrdinalIgnoreCase)))
+                    result.Add(item);
+            }catch(COMException){}catch(InvalidOperationException){}catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){}
+        }
+    }
+
+    [DllImport("ole32.dll")] static extern int GetRunningObjectTable(int reserved,out IRunningObjectTable table);
+    [DllImport("ole32.dll")] static extern int CreateBindCtx(int reserved,out IBindCtx context);
+    // WPS may register both application IDs. In that case obtain PowerPoint
+    // through an already running PPTX. Never open files or start either app.
+    static void FindOffice(List<Slides> result){
+        IRunningObjectTable table; IBindCtx context;
+        if(GetRunningObjectTable(0,out table)!=0||CreateBindCtx(0,out context)!=0)return;
+        IEnumMoniker running;table.EnumRunning(out running);
+        var entry=new IMoniker[1];
+        while(running.Next(1,entry,IntPtr.Zero)==0){
+            try{
+                string name;entry[0].GetDisplayName(context,null,out name);
+                if(String.IsNullOrEmpty(name)||!name.EndsWith(".pptx",StringComparison.OrdinalIgnoreCase))continue;
+                object doc;if(table.GetObject(entry[0],out doc)!=0||doc==null)continue;
+                dynamic document=doc;
+                AddShows((object)document.Application,result);
+                if(result.Exists(s=>!s.wps))return;
+            }catch(COMException){}catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){}
+        }
+    }
+    public static List<Slides> Running(){
+        var result=new List<Slides>();
+        foreach(string id in new[]{"PowerPoint.Application","KWPP.Application","WPP.Application"}){
+            try{AddShows(Marshal.GetActiveObject(id),result);}
+            catch(COMException){}catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){}
+        }
+        if(!result.Exists(s=>!s.wps)){
+            try{FindOffice(result);}catch(COMException){}
+        }
+        result.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Title,b.Title));
+        return result;
     }
     public string Step(int page,int step){
         if(!Available||Page!=page)return "stale";
@@ -73,7 +126,7 @@ internal sealed class Slides {
                     // WPS can return internal link IDs offset from the view's SlideID.
                     try{destination=deck.Slides.FindBySlideID(slideId).SlideIndex;}
                     catch{
-                        if(!Int32.TryParse(parts[1],out slideNumber)||slideNumber<1||slideNumber>total)return "unsupported";
+                        if(!wps||!Int32.TryParse(parts[1],out slideNumber)||slideNumber<1||slideNumber>total)return "unsupported";
                         destination=slideNumber;
                     }
                     break;

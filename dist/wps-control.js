@@ -8,7 +8,7 @@
  const bar=document.createElement('div');bar.id='wpsBar';bar.hidden=true;
  stage.querySelector('.screenhead').after(bar);
  const dialog=document.createElement('dialog');dialog.id='wpsSetup';dialog.setAttribute('aria-labelledby','wpsTitle');
- dialog.innerHTML='<h2 id="wpsTitle"></h2><p></p><a href="/AulaGlobal-WPS.zip" download></a><label for="wpsPupil"></label><select id="wpsPupil"></select><div id="wpsMessage" role="status"></div><footer></footer>';
+ dialog.innerHTML='<h2 id="wpsTitle"></h2><p></p><a href="/AulaGlobal-Slides.zip" download></a><label for="wpsPupil"></label><select id="wpsPupil"></select><div id="wpsMessage" role="status"></div><footer></footer>';
  stage.append(dialog);
  const choice=el('wpsPupil'),message=el('wpsMessage');
  const cancel=button('',()=>dialog.close()),connect=button('',pair);
@@ -43,7 +43,7 @@
  function render(){
    const visible=!destroyed&&presenting();
    start.hidden=!visible||!teacher()||!!session||!!window.lessonPresenter?.deck();
-   const name=text('Controle WPS','WPS 控制');
+   const name=text('Controlar slides','幻灯片控制');
    if(start.textContent!==name)start.textContent=name;
    if(dialog.open){
      if(!visible||!teacher()||window.lessonPresenter?.deck()){dialog.close();return;}
@@ -78,12 +78,12 @@
  }
  function open(){
    if(!teacher()||session||!presenting())return;
-   el('wpsTitle').textContent=text('Passar controle do WPS','移交 WPS 控制权');
-   dialog.querySelector('p').textContent=text('Inicie a apresentação PPTX em tela cheia no WPS. Compartilhe a janela dos slides. Extraia o ZIP e abra o auxiliar neste computador. Se o navegador pedir acesso à rede local, permita para conectar ao auxiliar.','在 WPS 中全屏放映 PPTX，并共享放映窗口。解压 ZIP，在本机打开助手。如浏览器请求访问本地网络，请允许以连接助手。');
+   el('wpsTitle').textContent=text('PowerPoint ou WPS','PowerPoint 或 WPS');
+   dialog.querySelector('p').textContent=text('Inicie o PPTX em tela cheia no PowerPoint ou WPS e compartilhe a janela dos slides. Feche o auxiliar antigo, extraia o ZIP e abra AulaGlobal-Slides.exe. Se o Chrome pedir acesso à rede local, permita para conectar ao auxiliar.','在 PowerPoint 或 WPS 中全屏放映 PPTX 并共享放映窗口。关闭旧助手，解压 ZIP 并运行 AulaGlobal-Slides.exe。如浏览器请求访问本地网络，请允许以连接助手。');
    dialog.querySelector('a').textContent=text('Baixar auxiliar para Windows (.zip)','下载 Windows 助手 (.zip)');
    dialog.querySelector('label').textContent=text('Quem pode clicar e mudar os slides?','允许谁点击和翻页？');
-   cancel.textContent=text('Cancelar','取消');connect.textContent=text('Conectar ao WPS','连接 WPS');
-   status(windowShared()?text('A autorização dura até 15 minutos. Você pode retomá-la a qualquer momento.','授权最多 15 分钟，您可以随时收回。'):text('Pare o compartilhamento e escolha Janela → apresentação do WPS. Uma aba ou a tela inteira não permite controle.','请停止共享，选择“窗口”中的 WPS 放映窗口。标签页或整个屏幕不支持控制。'));
+   cancel.textContent=text('Cancelar','取消');connect.textContent=text('Conectar ao auxiliar','连接助手');
+   status(windowShared()?text('A autorização dura até 15 minutos. Você pode retomá-la a qualquer momento.','授权最多 15 分钟，您可以随时收回。'):text('Pare o compartilhamento e escolha Janela → apresentação do PowerPoint ou WPS. Uma aba ou a tela inteira não permite controle.','请停止共享，选择“窗口”中的 PowerPoint 或 WPS 放映窗口。标签页或整个屏幕不支持控制。'));
    peersKey='';choice.value='';dialog.showModal();render();
  }
  choice.onchange=render;
@@ -102,9 +102,9 @@
    socket.onmessage=e=>{
      if(!valid(s))return stop();
      s.last=Date.now();
-     if(e.data==='noshow')return stop(text('Abra uma única apresentação PPTX no WPS em tela cheia e tente novamente.','请在 WPS 中全屏放映一个 PPTX 文件，然后重试。'));
+     if(e.data==='noshow')return stop(text('Inicie um PPTX em tela cheia no PowerPoint ou WPS. Para usar o PowerPoint, abra o novo auxiliar AulaGlobal-Slides.','请在 PowerPoint 或 WPS 中全屏放映 PPTX 文件。使用 PowerPoint 时请运行新版 AulaGlobal-Slides 助手。'));
      if(/^pair:[0-9A-F]{6}$/.test(e.data)){
-       status(text('Confira o aluno e o arquivo no auxiliar. Autorize se o código for ','请在助手中核对学生和文件，配对码一致后再授权：')+e.data.slice(5));
+       status(text('No auxiliar, confira o aluno e escolha a apresentação compartilhada. Autorize se o código for ','请在助手中核对学生并选择共享的幻灯片，配对码一致后再授权：')+e.data.slice(5));
        return;
      }
      if(e.data==='waiting')return;

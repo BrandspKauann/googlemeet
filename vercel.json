@@ -7,6 +7,7 @@
       "maxDuration": 30
     }
   },
+  "redirects": [{"source": "/AulaGlobal-WPS.zip", "destination": "/AulaGlobal-Slides.zip", "permanent": false}],
   "rewrites": [
     {
       "source": "/api/:path*",

@@ -8,11 +8,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-internal sealed class WpsWindow : Form {
+internal sealed class SlideWindow : Form {
     const string Prefix="http://127.0.0.1:47682/wps/";
     const string Origin="https://googlemeet-two.vercel.app";
     readonly HttpListener listener=new HttpListener();
     readonly Label info=new Label(), heading=new Label();
+    readonly ComboBox choices=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
     readonly Button allow=new Button(),stop=new Button();
     readonly System.Windows.Forms.Timer tick=new System.Windows.Forms.Timer{Interval=500};
     readonly bool chinese=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="zh";
@@ -26,34 +27,42 @@ internal sealed class WpsWindow : Form {
     [STAThread] static void Main(){
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new WpsWindow());
+        Application.Run(new SlideWindow());
     }
-    public WpsWindow(){
-        Text="Aula Global  ·  WPS";
+    public SlideWindow(){
+        Text="Aula Global  ·  PowerPoint + WPS";
         Font=new Font("Microsoft YaHei UI",10);
-        ClientSize=new Size(500,288);
+        ClientSize=new Size(530,334);
         BackColor=Color.White;
         StartPosition=FormStartPosition.CenterScreen;
         FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false;
         heading.SetBounds(22,16,455,39);
         heading.Font=new Font(Font.FontFamily,14,FontStyle.Bold);
         heading.ForeColor=Color.FromArgb(76,52,192);
-        info.SetBounds(22,60,455,151);
+        info.SetBounds(22,60,485,148);
         info.AutoEllipsis=true;info.UseMnemonic=false;
-        allow.SetBounds(255,225,220,42);
+        allow.SetBounds(270,270,236,42);
         allow.BackColor=Color.FromArgb(88,65,210);allow.ForeColor=Color.White;
         allow.FlatStyle=FlatStyle.Flat;
         allow.Text=T("Autorizar por 15 min","允许控制 15 分钟");
-        stop.SetBounds(22,225,211,42);
+        stop.SetBounds(22,270,220,42);
         stop.Text=T("Interromper","停止控制");
-        Controls.AddRange(new Control[]{heading,info,stop,allow});
+        choices.SetBounds(22,217,485,36);
+        choices.DropDownWidth=650;
+        choices.AccessibleName=T("Apresentação compartilhada","共享的幻灯片");
+        choices.SelectedIndexChanged+=delegate{
+            if(approved)return;
+            slides=choices.SelectedItem as Slides;
+            allow.Enabled=slides!=null;
+        };
+        Controls.AddRange(new Control[]{heading,info,choices,stop,allow});
         allow.Click+=delegate{
             var request=socket;
             // Defer COM work until the native input callback has returned.
             BeginInvoke(new Action(delegate{
             if(socket!=request||socket==null||slides==null||approved)return;
             if(!slides.SameSlide||Expired()){Disconnect();return;}
-            approved=true;allow.Enabled=false;
+            approved=true;allow.Enabled=false;choices.Enabled=false;
             deadline=DateTime.UtcNow.AddMinutes(15);
             heading.Text=T("Controle ativo","正在控制");
             info.Text=student+"\n"+slides.Title+"\n\n"+T("Apenas cliques e navegação nos slides. Para retomar, clique em Interromper ou feche esta janela.","仅允许点击幻灯片和翻页。点击“停止控制”或关闭此窗口即可收回控制权。");
@@ -67,9 +76,10 @@ internal sealed class WpsWindow : Form {
         ResetLabels();
     }
     void ResetLabels(){
+        choices.Items.Clear();choices.Visible=false;
         allow.Enabled=stop.Enabled=false;
         heading.Text=T("Aguardando o Aula Global","等待课堂连接");
-        info.Text=T("1. Abra um PPTX no WPS e inicie a apresentação em tela cheia.\n2. No Aula Global, compartilhe a janela dos slides.\n3. Escolha “Controle WPS” e selecione um aluno.\n\nVolte aqui para conferir o código e autorizar.","1. 在 WPS 中全屏放映 PPTX 文件。\n2. 在课堂中共享放映窗口。\n3. 点击“WPS 控制”，选择一名学生。\n\n请返回此窗口核对配对码并授权。");
+        info.Text=T("1. Abra um PPTX no PowerPoint ou WPS e inicie a apresentação em tela cheia.\n2. No Aula Global, compartilhe a janela dos slides.\n3. Escolha “Controlar slides” e selecione um aluno.\n\nVolte aqui para conferir o código e autorizar.","1. 在 PowerPoint 或 WPS 中全屏放映 PPTX 文件。\n2. 在课堂中共享放映窗口。\n3. 点击“幻灯片控制”，选择一名学生。\n\n请返回此窗口核对配对码并授权。");
     }
     bool Expired(){return DateTime.UtcNow>=deadline||DateTime.UtcNow>=liveUntil;}
     void Disconnect(){
@@ -114,23 +124,32 @@ internal sealed class WpsWindow : Form {
         }finally{if(client==socket)Disconnect();}
     }
     string ProcessRequest(string message){
-        if(slides==null){
+        if(student==null){
             if(!message.StartsWith("hello:",StringComparison.Ordinal)||message.Length<7||message.Length>86)return "invalid";
-            try{slides=new Slides();}catch{return "noshow";}
+            var candidates=Slides.Running();
+            if(candidates.Count==0)return "noshow";
             string code=Guid.NewGuid().ToString("N").Substring(0,6).ToUpperInvariant();
             student=System.Text.RegularExpressions.Regex.Replace(message.Substring(6),@"[\p{C}\p{Zl}\p{Zp}]","").Trim();
             if(student.Length==0)return "invalid";
             deadline=DateTime.UtcNow.AddSeconds(90);
             heading.Text=T("Confirme o código  ","请核对配对码  ")+code;
-            info.Text=T("Aluno: ","学生：")+student+"\n"+T("Arquivo: ","文件：")+slides.Title+"\n\n"+
-              T("Autorize somente se o código, o aluno e a apresentação coincidirem com a sala. Acesso apenas a cliques e troca de slides.","仅在配对码、学生和演示文件均与课堂一致时授权。仅允许点击和翻页。");
-            stop.Enabled=allow.Enabled=true;
+            info.Text=T("Aluno: ","学生：")+student+"\n\n"+
+              T("Confira o código e selecione a apresentação compartilhada. Autorize apenas se o programa, o arquivo e o aluno estiverem corretos. O aluno poderá clicar e trocar slides.","请核对配对码，选择正在共享的幻灯片。确认程序、文件和学生无误后再授权。学生可以点击和翻页。");
+            choices.Enabled=choices.Visible=true;
+            choices.Items.Clear();
+            foreach(var item in candidates)choices.Items.Add(item);
+            if(candidates.Count==1)choices.SelectedIndex=0;
+            else{
+                choices.Items.Insert(0,T("Escolha a apresentação compartilhada…","请选择正在共享的幻灯片…"));
+                choices.SelectedIndex=0;
+            }
+            stop.Enabled=true;
             WindowState=FormWindowState.Normal;Activate();stop.Focus();
             return "pair:"+code;
         }
-        if(!slides.Available)return "noshow";
-        if(message=="ping")return approved?State("ready"):"waiting";
-        if(!approved)return "invalid";
+        if(!approved)return message=="ping"?"waiting":"invalid";
+        if(slides==null||!slides.Available)return "noshow";
+        if(message=="ping")return State("ready");
         string[] p=message.Split(':');int page;
         if(p.Length<3||!Int32.TryParse(p[1],out page))return "invalid";
         if(DateTime.UtcNow<nextAction)return State("busy");

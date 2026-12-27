@@ -68,3 +68,21 @@ test('desktop and browser shares never connect the WPS helper',()=>{
   assert.equal(f.socket,undefined);
  }
 });
+
+test('PowerPoint and WPS share one pairing flow and changing the shared window revokes access',()=>{
+ const f=fixture();
+ f.el('wpsStart').onclick();
+ assert.match(f.el('wpsTitle').textContent,/PowerPoint.*WPS/);
+ assert.match(f.el('wpsSetup').innerHTML,/AulaGlobal-Slides\.zip/);
+ f.el('wpsPupil').value='a';
+ f.el('footer').children.at(-1).onclick();
+ f.socket.onopen();f.socket.onmessage({data:'pair:123ABC'});
+ f.socket.onmessage({data:'waiting'});assert.equal(f.packets.length,0);
+ f.socket.onmessage({data:'ready:256:1:4'});
+ const {p}=f.packets[0];
+ f.ctrl.receive(f.pupil,{...p,op:'move',step:1,seq:1});
+ assert.equal(f.wire[1],'step:256:1');
+ f.room.presenter.media.shareKey='replacement';f.ctrl.sync(f.room);
+ assert.equal(f.socket.readyState,3);
+ assert.equal(f.packets.at(-1).p.op,'stop');
+});
