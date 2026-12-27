@@ -33,3 +33,22 @@
  #meeting .roomhead:has(#activitiesButton:not([hidden])) .meeting-time{display:none}
 }
 @media(display-mode:standalone){body{overscroll-behavior:none}button,summary{touch-action:manipulation}}
+#meeting #screenStage #wpsStart{background:#eeeaff;color:#4c36bb}
+#meeting #wpsSetup{position:fixed;inset:0;margin:auto;width:min(424px,calc(100vw - 28px));max-height:86dvh;box-sizing:border-box;padding:24px;border:1px solid #e5e1fc;border-radius:24px;color:#211c45;background:white;font:15px/1.5 Onest,"Microsoft YaHei",system-ui;box-shadow:0 20px 80px #20185433}
+#wpsSetup::backdrop{background:#18133d66}
+#meeting #wpsSetup:not([open]){display:none}
+#wpsSetup h2{font-size:22px;margin:0 0 12px}
+#wpsSetup p{color:#514c6b;margin:0 0 10px}
+#wpsSetup a{color:#5034d4;font-weight:600;text-decoration:underline}
+#wpsSetup label{display:block;font-weight:600;margin:20px 0 6px}
+#meeting #wpsSetup select{display:block;padding:10px;background:#fff;color:inherit;border-radius:12px;width:100%;max-width:100%;border:1px solid #cfcbea;font:inherit}
+#wpsMessage{margin:14px 0;background:#f4f1ff;border-radius:14px;padding:12px;color:#4a3988}
+#meeting #wpsSetup footer,#meeting #wpsBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#meeting #wpsBar{flex:none;justify-content:center;padding:2px 0 8px;font-size:14px}
+#wpsBar strong{max-width:48%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#meeting #wpsSetup button,#meeting #wpsBar button{padding:9px 14px;min-height:35px;background:#eeeaff;color:#503abb;border:none;border-radius:20px;cursor:pointer;font:600 14px/1.3 Onest,"Microsoft YaHei",sans-serif}
+#meeting #wpsSetup button:last-child,#meeting #wpsBar #wpsRevoke{background:#5944db;color:white}
+#meeting #screenStage.wpsCursor:not(.screen-annotating) #screenViewport{cursor:pointer}
+#meeting #screenStage .screenhead:has(#wpsStart:not([hidden])){flex-wrap:wrap}
+#meeting #screenStage .screen-actions:has(#wpsStart:not([hidden])){flex-wrap:wrap;max-width:100%}
+@media(max-width:650px){#meeting #wpsBar{gap:4px;font-size:12px}#meeting #wpsBar button{padding:5px 9px;font-size:12px}#wpsBar strong{max-width:100%}}

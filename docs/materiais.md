@@ -1,5 +1,28 @@
 # Aula Global · Materiais e tradução
 
+## Controlar uma apresentação aberta no WPS
+
+1. No Windows, [baixe o auxiliar](https://googlemeet-two.vercel.app/AulaGlobal-WPS.zip), extraia o ZIP e abra **AulaGlobal-WPS.exe**. É portátil e ainda não tem assinatura digital. Não precisa instalar nem iniciar com o Windows.
+2. No WPS Presentation para Windows, abra um arquivo PPTX e inicie a apresentação em tela cheia. Mantenha uma única apresentação em exibição.
+3. No [Aula Global](https://googlemeet-two.vercel.app/), clique em **Compartilhar tela → Janela** e escolha a janela de exibição dos slides. Confira a imagem na sala. A janela de edição, a visualização do apresentador, a tela inteira e a aba do navegador não são adequadas.
+4. Clique em **Controle WPS**, selecione o aluno conectado e clique em **Conectar ao WPS**. Se o Chrome pedir permissão de rede local, ela é usada pelo site para se comunicar com o auxiliar no mesmo computador.
+5. Confira o código, o aluno e o arquivo no auxiliar. Autorize somente se a apresentação for a mesma que você compartilhou. O navegador não informa ao auxiliar qual janela foi escolhida.
+6. O aluno usa o navegador. Com as canetas fechadas, clique no botão do slide ou use as setas. Com as canetas abertas, os toques fazem anotações. As setas trocam de página. Um clique no fundo pode avançar a apresentação quando habilitado no arquivo.
+7. Clique em **Retomar controle** na sala ou **Interromper** no auxiliar. O aluno também pode devolver o controle. É necessário autorizar novamente após 15 minutos, desconexão ou troca de compartilhamento.
+
+O recurso funciona com a interface de automação do WPS Presentation para Windows. O arquivo permanece no computador da professora. O auxiliar só aceita comandos de apresentação do Aula Global pela conexão local. Ações em formas simples para saltar entre slides são compatíveis. Grupos, gatilhos de animação personalizados, links externos, macros, digitação no arquivo e controle de outros aplicativos ficam fora do recurso. Em caso de incompatibilidade, use **Materiais** para abrir uma cópia do PPTX no navegador.
+
+## WPS 放映控制
+
+1. 老师在 Windows 上[下载助手](https://googlemeet-two.vercel.app/AulaGlobal-WPS.zip)，解压并运行 **AulaGlobal-WPS.exe**。这是尚未数字签名的便携程序，学生无需安装。
+2. 在 WPS 演示中打开 PPTX 文件，全屏放映。请只放映一个文件。
+3. 在课堂中点击“共享屏幕”，选择“窗口”中的 WPS 放映窗口。不要选择整个屏幕、编辑窗口或演讲者视图。
+4. 点击“WPS 控制”，选择已连接的学生，点击“连接 WPS”。如 Chrome 提示访问本地网络，请允许课堂连接本机助手。
+5. 在助手中核对配对码、学生姓名和文件名。浏览器无法自动核对窗口，请确认放映文件与共享内容一致后再授权。
+6. 学生关闭画笔后可以点击幻灯片内的跳转按钮或使用翻页箭头。老师随时可以点击“收回控制权”或在助手中点击“停止控制”。授权最多 15 分钟。停止共享后需要重新授权。
+
+仅支持放映操作，不提供电脑鼠标、键盘或其他应用程序的控制权。自定义动画触发器、宏和外部链接不受支持。
+
 ## Para a professora
 
 Abra **Materiais** (livro no celular) na sala. Para uma atividade com slides, escolha **Abrir PowerPoint, PDF ou imagens**. Use o botão de parar apresentação para encerrar. O arquivo fica no navegador da professora. Os participantes recebem a imagem do slide.
