@@ -54,7 +54,12 @@
   function confirmed(memberId,turnId){if(turnId){done.add(memberId+':'+turnId);while(done.size>256)done.delete(done.values().next().value);}const d=drafts.get(memberId);if(d&&(!turnId||d.turnId===turnId)){clearTimer(d.timer);drafts.delete(memberId);}}
   function resetPeer(memberId){const d=drafts.get(memberId);if(d){clearTimer(d.timer);drafts.delete(memberId);}latest.delete(memberId);}
   function close(){closed=true;pending=null;for(const d of drafts.values())clearTimer(d.timer);drafts.clear();for(const e of cache.values()){clearTimer(e.timer);e.reject?.(Error('Aula encerrada.'));}cache.clear();done.clear();sealed.clear();latest.clear();}
-  return {preview,supplied,seal,settled,final,receive,confirmed,resetPeer,cachedTranslate,has:role=>[...drafts.values()].some(d=>d.member.role===role),close};
+  function discardOwnDraft(){
+   pending=null;sealed.clear();
+   const me=self(),draft=drafts.get(me.id);
+   if(draft){supplied('','',draft.turnId);confirmed(me.id,draft.turnId);}
+  }
+  return {discardOwnDraft,preview,supplied,seal,settled,final,receive,confirmed,resetPeer,cachedTranslate,has:role=>[...drafts.values()].some(d=>d.member.role===role),close};
  }
  window.liveCaptionFactory={create};
 })();

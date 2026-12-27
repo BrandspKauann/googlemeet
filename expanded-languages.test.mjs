@@ -16,7 +16,7 @@ test('all requested languages preserve original locale and reach Soniox with val
   else if([source,target].sort().join('/')==='en/zh')assert.deepEqual(result.config.translation,{type:'two_way',language_a:source,language_b:target});
   else assert.equal(result.config.translation.target_language,sonioxLanguage(target));
  }
- assert.equal(context.window.languageRouting.supports('browser','yue'),false);await assert.rejects(relay.session({id:'t',role:'teacher',language:'yue'},{id:'r',student_language:'pt'}),/não está disponível/);
+ assert.equal(context.window.languageRouting.supports('browser','yue'),false);assert.equal(sonioxLanguage('yue'),'zh');
  assert.equal(context.window.languageRouting.supports('device','th'),false);
 });
 test('migration widens existing language checks without changing stored rooms or ciphertext',async()=>{
@@ -25,7 +25,7 @@ test('migration widens existing language checks without changing stored rooms or
   await db.exec("INSERT INTO ag_users(id,email,name,salt,password_hash) VALUES('u','migration@example.test','Test','s','h'); INSERT INTO ag_rooms(id,owner_id,title,student_language) VALUES('existing','u','Existing','pt');");
   // Recreate the old restrictions to exercise a real upgrade, then apply twice.
   await db.exec("ALTER TABLE ag_rooms DROP CONSTRAINT ag_rooms_student_language_check; ALTER TABLE ag_rooms ADD CONSTRAINT ag_rooms_student_language_check CHECK(student_language IN ('pt','en','es','zh')); ALTER TABLE ag_participants DROP CONSTRAINT ag_participants_language_check; ALTER TABLE ag_participants ADD CONSTRAINT ag_participants_language_check CHECK(language IN ('pt','en','es','zh'));");
-  const migration=fs.readFileSync('db/migrations/20261223-languages.sql','utf8');await db.exec(migration);await db.exec(migration);
+  const migration=fs.readFileSync('db/migrations/language-expansion.sql','utf8');await db.exec(migration);await db.exec(migration);
   for(const code of LANGUAGES){await db.query("INSERT INTO ag_rooms(id,owner_id,title,student_language) VALUES($1,'u','Language',$2)",['room-'+code,code]);await db.query("INSERT INTO ag_participants(id,room_id,name,language,role,status,token_hash) VALUES($1,$2,'Test',$3,'teacher','accepted',$4)",['member-'+code,'room-'+code,code,'token-'+code]);}
   assert.equal((await db.query("SELECT title FROM ag_rooms WHERE id='existing'")).rows[0].title,'Existing');
   await assert.rejects(db.query("INSERT INTO ag_rooms(id,owner_id,title,student_language) VALUES('invalid','u','Invalid','xx')"));

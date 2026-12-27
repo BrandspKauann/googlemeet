@@ -4,7 +4,7 @@
   const PPTX_WARNING = 'PPTX em modo estático: animações, vídeos e alguns elementos podem diferir. Para preservar o visual, use PDF.';
   const LIMITS = Object.freeze({maxEntries: 4000, maxTotalUncompressedBytes: 160 * 1024 * 1024, maxXmlPartBytes: 8 * 1024 * 1024, maxTotalXmlBytes: 32 * 1024 * 1024});
   let runtime;
-  const loadRuntime = () => runtime ||= import('/lesson-runtime/v1/runtime.js').catch(error => { runtime = null; throw error; });
+  const loadRuntime = () => runtime ||= import('/lesson-runtime/v1/runtime.js?links=1').catch(error => { runtime = null; throw error; });
   const imageTypes = new Set(['png', 'jpg', 'jpeg', 'webp']);
   const extension = file => String(file?.name || '').split('.').pop().toLowerCase();
   function inspect(input) {
@@ -188,7 +188,7 @@
         throw error;
       }
     }
-    return {load, go, close, next: () => go(requested + 1), previous: () => go(requested - 1), get index() {return lastPage;}, get count() {return documentState?.count || 0;}, get active() {return !!documentState;}, get format() {return documentState?.format || null;}};
+    return {load, go, close, get links(){return documentState?.pptx?.actions?.[lastPage]||[];}, next: () => go(requested + 1), previous: () => go(requested - 1), get index() {return lastPage;}, get count() {return documentState?.count || 0;}, get active() {return !!documentState;}, get format() {return documentState?.format || null;}};
   }
   window.lessonDeck = Object.freeze({create, inspect, fit, limits: Object.freeze({maxBytes: MAX_FILE_BYTES, maxFiles: MAX_FILES, maxPages: MAX_PAGES})});
 })();

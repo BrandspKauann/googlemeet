@@ -177,7 +177,7 @@
       swatches.forEach((button, key) => button.setAttribute('aria-pressed', String(key === value)));
       if (!tool || tool === 'eraser') selectTool('pen');
     };
-    for (const [value, title] of [['#ed533c','Vermelho'],['#255fef','Azul'],['#078964','Verde'],['#842bcc','Violeta'],['#1a2032','Preto']]) {
+    for (const [value, title] of [['#ed533c','Vermelho'],['#255fef','Azul'],['#078964','Verde'],['#842bcc','Violeta'],['#1a2032','Preto'],['#ff8a19','Laranja'],['#f5cc18','Amarelo'],['#ec408c','Rosa'],['#08bcca','Turquesa'],['#ffffff','Branco'],['#865033','Marrom'],['#8691a5','Cinza']]) {
       const button = el('button', {'type':'button','title':title,'aria-label':title,'aria-pressed':String(color === value),'style':'--swatch:'+value});
       colors.append(button); swatches.set(value, button); listen(button,'click',()=>setColor(value));
     }

@@ -131,11 +131,13 @@
         el('lessonPrevious').disabled = info.index === 0; el('lessonNext').disabled = info.index >= info.count - 1;
         if (deckActive && session) { setPage(session + ':slide-' + info.index); snapshot(); }
         if (info.warning) status(info.warning);
+        if(deckActive)window.classActivities?.pageChanged();
       }});
       if (!await controller.load(files.length === 1 ? files[0] : files)) return;
-      deckActive = true; await hooks.startDeck(sourceCanvas); el('lessonSlides').hidden = false;
+      if(disposed||current.ended||!isTeacher()||current.you.status!=='accepted'){controller.close();return;}
+      deckActive = true; await hooks.startDeck(sourceCanvas); el('lessonSlides').hidden = false;window.classActivities?.pageChanged();
       status('Use as setas para trocar os slides. Animações e vídeos do PPTX podem não ser reproduzidos.');
-    } catch (error) { deckActive = false; controller?.close(); status(error.message || 'Não foi possível abrir. Tente exportar o PowerPoint como PDF.'); }
+    } catch (error) { deckActive = false; window.classActivities?.pageChanged(); controller?.close(); reportError(error.message || 'Não foi possível abrir. Tente exportar o PowerPoint como PDF.'); }
     finally { loading = false; openButton.disabled = false; el('lessonImport').disabled = false; el('lessonFile').value = ''; }
   }
   openButton.onclick = () => el('lessonFile').click(); el('lessonImport').onclick = openButton.onclick;
@@ -242,7 +244,7 @@
     catch (error) { taskStatus.textContent = error.message || 'Não foi possível enviar. Seu rascunho foi mantido.'; }
     finally { taskSend.disabled = false; }
   };
-  function stopDeck() { if (!deckActive) return; deckActive = false; controller?.close(); el('lessonSlides').hidden = true; }
+  function stopDeck() { if (!deckActive) return; deckActive = false; window.classActivities?.pageChanged(); controller?.close(); el('lessonSlides').hidden = true; }
   const observer = new ResizeObserver(layout); observer.observe(viewport);
   const viewChanged = event => { view = event.detail; layout(); };
   video.addEventListener('loadedmetadata', layout); video.addEventListener('resize', layout); viewport.addEventListener('screenviewchange', viewChanged);
@@ -252,5 +254,12 @@
     observer.disconnect(); video.removeEventListener('loadedmetadata', layout); video.removeEventListener('resize', layout); viewport.removeEventListener('screenviewchange', viewChanged);
     proposals.clear(); resyncAt.clear(); taskDraft.value = ''; taskPanel.hidden = true; openButton.disabled = true; bar.hidden = true;
   }
-  window.lessonPresenter = {configure(value) { hooks = value; }, sync, receive, peerReady, stopDeck, destroy};
+  window.lessonPresenter = {
+    deck(){return deckActive && controller && active() && current.presenter?.id===current.you?.id ? {index:controller.index,count:controller.count,links:controller.links} : null;},
+    async navigate(index){
+      if(loading||!isTeacher()||!this.deck()||!Number.isInteger(index)||index<0||index>=controller.count)return;
+      loading=true;
+      try{await controller.go(index);}catch(error){reportError(error.message);}finally{loading=false;}
+    },
+    configure(value) { hooks = value; }, sync, receive, peerReady, stopDeck, destroy};
 })();

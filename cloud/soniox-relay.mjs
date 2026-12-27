@@ -22,13 +22,13 @@ export function createSonioxRelay({getKey=()=>process.env.SONIOX_API_KEY,fetcher
   if(usageCache.size>=100)usageCache.delete(usageCache.keys().next().value);usageCache.set(room.id,{at:now,value});return value;
  }
  async function session(member,room){
-  const destination=member.role==='teacher'?room.student_language:room.teacher_language;if(!supportedLanguage(member.language)||destination&&!supportedLanguage(destination))fail(400,'Cantonês não está disponível. Crie uma aula com outro idioma.');
+  const destination=member.role==='teacher'?room.student_language:room.teacher_language;if(!supportedLanguage(member.language)||destination&&!supportedLanguage(destination))fail(400,'Idioma de tradução não suportado.');
   if(!configured())fail(503,'Soniox não configurada.');
   let response;try{response=await fetcher('https://api.soniox.com/v1/auth/temporary-api-key',{method:'POST',headers:{Authorization:'Bearer '+getKey(),'Content-Type':'application/json'},body:JSON.stringify({usage_type:'transcribe_websocket',expires_in_seconds:60,single_use:true,max_session_duration_seconds:7200,client_reference_id:'aula:'+room.id+':'+member.id}),signal:AbortSignal.timeout(10000)});}catch{fail(503,'Não foi possível conectar à Soniox. Tente novamente.');}
   if(!response.ok){if(response.status===402)fail(402,'Adicione créditos à conta Soniox para ativar as legendas.');fail(503,'A Soniox não autorizou o reconhecimento. Verifique a chave e suas permissões.');}
   const data=await response.json();if(typeof data.api_key!=='string')fail(502,'Credencial temporária inválida.');
   const target=member.role==='teacher'?room.student_language:room.teacher_language;const sourceCode=sonioxLanguage(member.language),targetCode=sonioxLanguage(target);
-  const pair=(sourceCode==='en'&&targetCode==='zh')||(sourceCode==='zh'&&targetCode==='en');
+  const pair=member.language!=='yue'&&target!=='yue'&&((sourceCode==='en'&&targetCode==='zh')||(sourceCode==='zh'&&targetCode==='en'));
   const translation=pair?{type:'two_way',language_a:sourceCode,language_b:targetCode}
    :target&&sourceCode!==targetCode?{type:'one_way',target_language:targetCode}:null;
   return {apiKey:data.api_key,expiresAt:data.expires_at,url:'wss://stt-rt.soniox.com/transcribe-websocket',target:target||member.language,

@@ -1,3 +1,4 @@
+import {readActions} from './actions.js';
 import {loadPresentation, getSlides, getSlideSize, getSlideTitle} from '@office-kit/pptx';
 import {renderSlideToSvg} from '@office-kit/pptx-preview';
 import {getDocument, GlobalWorkerOptions} from 'pdfjs-dist/build/pdf.mjs';
@@ -10,6 +11,7 @@ export async function openPptx(bytes, limits) {
   const slides = getSlides(presentation);
   const size = getSlideSize(presentation) || {width: 1280, height: 720};
   return {
+    actions: (()=>{try{return readActions(bytes);}catch{return [];}})(),
     count: slides.length,
     width: size.cx ?? size.width ?? size.w,
     height: size.cy ?? size.height ?? size.h,

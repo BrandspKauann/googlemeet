@@ -129,9 +129,9 @@
 #meeting.presenting #screenStage .lesson-annotations-toolbar .annotation-colors button{
   width:26px;height:32px;background:none;color:var(--swatch);
 }
-.annotation-colors button::before{content:"";height:18px;width:18px;background:var(--swatch);border-radius:50%}
+.annotation-colors button::before{box-shadow:inset 0 0 0 1px #0002;content:"";height:18px;width:18px;background:var(--swatch);border-radius:50%}
 .annotation-colors button[aria-pressed=true]::before{outline:2px solid var(--swatch);outline-offset:2px}
-#meeting.presenting #screenStage .lesson-annotations-toolbar input[type=color]{display:none}
+#meeting.presenting #screenStage .lesson-annotations-toolbar input[type=color]{display:inline-block;width:28px;height:28px;cursor:pointer}
 #meeting.presenting #screenStage .lesson-annotations-toolbar select{
   appearance:auto;border:0;min-width:0;min-height:0;max-width:68px;width:64px;
   height:36px;border-radius:10px;background:#f3f2f9;color:inherit;cursor:pointer;
