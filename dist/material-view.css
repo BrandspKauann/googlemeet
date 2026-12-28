@@ -1,0 +1,130 @@
+/* The video and the annotation surface share a single fitted coordinate system. */
+#meeting #screenViewport.zoom-enabled{touch-action:none;overscroll-behavior:contain;user-select:none}
+#meeting.presenting #screenStage .screen-actions #screenFullscreen{
+  font:600 13px/1.15 Onest,"Microsoft YaHei",sans-serif;width:auto;padding:0 13px;gap:7px;
+  color:#fff;background:#5235ba;box-shadow:0 2px 6px #2014461a
+}
+#meeting.presenting #screenFullscreen::before{filter:brightness(0) invert(1);width:16px;height:16px}
+#meeting.presenting #screenStage .screen-actions #screenFullscreen:hover{background:#4023aa}
+#meeting.presenting #screenStage .screenhead{flex-wrap:wrap}
+#meeting.presenting #screenZoom #zoomReset{max-width:122px}
+#meeting:not(.presenting) #floatTranslation,#meeting:not(.caption-float) #resizeTranslation,
+#meeting.material-full #floatTranslation{display:none}
+#meeting.presenting.caption-float:not(.filters-open)>.room{grid-template-columns:0 minmax(0,1fr);column-gap:0;--camera-inset:var(--gutter)}
+#meeting.presenting.caption-float .room .caption{
+  position:fixed;inset:var(--float-y,80px) auto auto var(--float-x,16px);
+  width:var(--float-w,330px);height:var(--float-h,310px);max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);
+  grid-area:auto;box-sizing:border-box;z-index:33;box-shadow:0 10px 44px #18133538,0 1px 5px #24174326;
+  background:#fffffffa;border:1px solid #dcd8ef;border-radius:20px;padding:10px 13px 17px;gap:6px;
+}
+#meeting.presenting.caption-float .caption .caption-heading{cursor:move;user-select:none;touch-action:none;padding-right:34px}
+#meeting.presenting.caption-float .caption .caption-identity{overflow:hidden;white-space:nowrap}
+#meeting.presenting.caption-float .caption .caption-identity strong{font-size:17px}
+#meeting.presenting.caption-float #closeConversation{
+  position:absolute;top:10px;right:10px;display:grid;place-items:center;width:32px;height:32px;
+  border:0;border-radius:50%;min-height:0;background:#f1effb;padding:0;color:#433978
+}
+#meeting.presenting.caption-float #closeConversation svg{width:17px;height:17px}
+#meeting.presenting.caption-float .caption .chat-languages{display:none}
+#meeting.presenting.caption-float #resizeTranslation{
+  position:absolute;right:0;bottom:0;cursor:nwse-resize;touch-action:none;
+  color:#756c99;width:24px;height:24px;border-radius:8px
+}
+#meeting.presenting.caption-float #resizeTranslation svg{width:15px;height:15px}
+#meeting.presenting:is(.chat-closed,.caption-float):not(.material-full,.filters-open)>.room{
+  --y:6px;--gutter:8px;--x:10px
+}
+#meeting.presenting:is(.chat-closed,.caption-float):not(.material-full) .room .bottom .controls{padding:5px 9px}
+#meeting.presenting:is(.chat-closed,.caption-float):not(.material-full) .room .bottom .controls button{height:41px}
+#meeting.presenting:is(.chat-closed,.caption-float):not(.material-full) .roomhead{min-height:38px}
+#meeting.presenting:is(.chat-closed,.caption-float):not(.material-full) #screenStage .screenhead{padding-bottom:4px}
+@container (max-width:620px){
+  #meeting.presenting #screenStage .screenhead{gap:5px;justify-content:space-between}
+  #meeting.presenting #screenStage #screenOwner{display:none}
+  #meeting.presenting #screenStage .screen-actions #screenFullscreen{font-size:12px;padding:0 9px}
+  #meeting.presenting #screenStage #screenZoom #zoomReset{padding:4px 8px;max-width:86px;font-size:11px}
+}
+@container (max-width:465px){
+  #meeting.presenting #screenStage .screen-actions #screenFullscreen{font-size:0;width:34px;height:34px;gap:0}
+  #meeting.presenting #screenStage .screen-actions button#focusScreen{font-size:11px;padding:5px 7px}
+  #meeting.presenting #screenStage .screen-actions{gap:4px}
+  #meeting.presenting #screenStage #screenZoom #zoomReset{max-width:57px;padding:2px;white-space:normal}
+}
+/* Full material view. Keep the existing call controls and slide buttons working. */
+#meeting.presenting.material-full{position:fixed;inset:0;z-index:200;width:100%;height:100dvh;background:#171723;overflow:hidden}
+#meeting.presenting.material-full>.room{
+  display:grid;grid-template-columns:0 minmax(0,1fr);grid-template-rows:0 minmax(0,1fr) 0;
+  margin:0;padding:0;gap:0;--camera-inset:0px;--gutter:0px;--x:0px;--y:0px
+}
+#meeting.presenting.material-full .room .roomhead{display:none}
+#meeting.presenting.material-full .room .lesson-workspace #tiles{grid-area:2 / 3 / 3 / 4;flex-direction:column;justify-content:safe center;padding:6px;gap:6px}
+#meeting.presenting.material-full .room .lesson-workspace #tiles .tile{max-width:100%;width:100%;height:auto;aspect-ratio:5/4}
+#meeting.presenting.material-full .room .lesson-workspace #screenStage:not([hidden]){overflow:hidden;isolation:isolate}
+#meeting.presenting.material-full #screenStage #screenViewport{position:absolute;inset:0;width:100%;height:100%;border-radius:0;z-index:0}
+#meeting.presenting.material-full #screenStage .screenhead{
+  z-index:3;margin:calc(9px + env(safe-area-inset-top)) 10px 0;gap:6px;
+  padding:0;justify-content:flex-end;pointer-events:none
+}
+#meeting.material-full #screenStage .screenhead>*{pointer-events:auto}
+#meeting.presenting.material-full #screenStage #screenOwner,
+#meeting.presenting.material-full #screenStage #shareAudioStatus{display:none}
+#meeting.material-full #screenStage :is(.screen-actions button,#screenZoom,#sharingOptions summary){box-shadow:0 2px 10px #14122f2b}
+#meeting.material-full #screenStage #activityNav:not([hidden]){
+  position:relative;z-index:2;align-self:center;width:fit-content;max-width:calc(100% - 16px);flex-wrap:nowrap;
+  box-sizing:border-box;background:#fffffff7;margin:6px auto 0;overflow-x:auto;scrollbar-width:thin;
+  border-radius:24px;padding:4px 7px;box-shadow:0 3px 16px #18133525;color:#251f4c
+}
+#meeting.material-full #screenStage #activityNav>*{flex:none;white-space:nowrap}
+#meeting.material-full #screenStage #activityNav button{border:0;border-radius:17px}
+#meeting.presenting.material-full .room .bottom{
+  position:absolute;grid-area:auto;inset:auto 0 calc(9px + env(safe-area-inset-bottom));z-index:25;
+  margin:auto;max-width:100%;width:fit-content
+}
+#meeting.material-full .room .bottom .controls{padding:5px 8px;gap:4px;box-shadow:0 4px 24px #18133533}
+#meeting.material-full .room .bottom .controls button{height:40px}
+#meeting.material-full .room .bottom .controls :is(#camera,#mic,#essentialCC,#essentialChat){width:40px}
+#meeting.material-full .bottom .controls #beautyButton,#meeting.material-full .bottom .controls .control-divider{display:none}
+#meeting.presenting.material-full #screenStage.screen-annotating>.lesson-annotations-toolbar:not([hidden]){
+  position:absolute;top:auto;bottom:calc(66px + env(safe-area-inset-bottom));z-index:5;
+  margin:0;max-height:32dvh;overflow:auto;max-width:calc(100% - 10px)
+}
+#meeting.material-full :is(.room .bottom,#screenStage .screenhead,#screenStage #activityNav,#screenStage #screenPens){transition:opacity .18s ease}
+#meeting.material-full.material-idle:not(:has(#sharingOptions[open],dialog[open])) :is(.room .bottom,#screenStage .screenhead,#screenStage #activityNav,#screenStage #screenPens):not(:hover,:has(:focus-visible)){
+  opacity:0;pointer-events:none
+}
+#meeting.material-full.material-idle:not(:has(#sharingOptions[open],dialog[open])) #screenStage .screenhead:not(:hover,:has(:focus-visible))>*{pointer-events:none}
+@media(max-width:600px),(max-height:490px){
+  #meeting.material-full .room .bottom .controls button{flex:1 1 36px;min-width:31px;max-width:42px;padding:0;height:36px}
+  #meeting.material-full .room .bottom .controls button span{display:none}
+  #meeting.material-full #screenStage #activityNav small{display:none}
+}
+@media(prefers-reduced-motion:reduce){#meeting.material-full :is(.room .bottom,#screenStage .screenhead,#screenStage #activityNav,#screenStage #screenPens){transition:none}}
+
+#meeting #activityNav button.slideAction:hover{background:#4023aa;color:white}
+#meeting.material-full #screenStage #screenFullscreen{border:1px solid #ffffffa6}
+#meeting.material-full #screenStage.screen-annotating #activityNav{display:none}
+#meeting.material-full #screenStage.screen-annotating #screenPens{box-shadow:0 3px 20px #17152c30}
+#meeting.material-full #screenStage #screenZoom #zoomReset{min-height:30px}
+@container (min-width:900px){
+  #meeting.material-full #screenStage #activityNav:not([hidden]){
+    position:absolute;left:10px;top:calc(7px + env(safe-area-inset-top));margin:0;
+    max-width:calc(100% - 570px);scrollbar-width:thin
+  }
+  #meeting.material-full #screenStage #activityNav:not([hidden])>*{min-height:0}
+  #meeting.material-full #screenStage #activityNav button{padding:5px 10px}
+}
+@media(orientation:landscape) and (max-height:500px){
+  #meeting.presenting.material-full .room .bottom{
+    margin:0;left:auto;right:calc(5px + env(safe-area-inset-right));top:48px;bottom:4px;width:auto;pointer-events:none
+  }
+  #meeting.material-full .room .bottom .controls{
+    flex-direction:column;overflow:auto;max-height:100%;padding:5px;pointer-events:auto;justify-content:flex-start
+  }
+  #meeting.material-full.material-idle .room .bottom:not(:hover,:has(:focus-visible)) .controls{pointer-events:none}
+  #meeting.material-full .room .bottom .controls button{width:34px;min-height:32px}
+  #meeting.material-full #screenStage.screen-annotating>.lesson-annotations-toolbar:not([hidden]){bottom:8px;max-width:calc(100% - 102px)}
+  #meeting.material-full #screenStage #activityNav:not([hidden]){
+    top:auto;bottom:5px;position:absolute;left:50%;transform:translateX(-50%);max-width:calc(100% - 112px)
+  }
+  #meeting.material-full #screenStage #activityNav:not([hidden]) button{min-height:27px;padding:3px 8px}
+}

@@ -194,7 +194,7 @@
     chat.setAttribute('aria-expanded',String(open));
     chat.setAttribute('aria-pressed',String(open));
   }
-  function resizeLayout(){setChat(!isCompact())}
+  function resizeLayout(){if(!meeting.classList.contains('material-full'))setChat(!isCompact()&&!meeting.classList.contains('captions-hidden'))}
   narrow.addEventListener('change',resizeLayout);
   short.addEventListener('change',resizeLayout);
   resizeLayout();
@@ -209,8 +209,12 @@
     }else setChat(meeting.classList.contains('chat-closed'));
   };
   cc.onclick=()=>{
+    if(meeting.classList.contains('material-full')&&meeting.classList.contains('chat-closed')&&!meeting.classList.contains('captions-hidden')){
+      setChat(true);return;
+    }
     const visible=!meeting.classList.toggle('captions-hidden');
     cc.setAttribute('aria-pressed',String(visible));
+    if(!visible&&meeting.classList.contains('presenting'))setChat(false);
     if(visible){
       window.beautyCamera?.closePanel();
       setChat(true);
@@ -273,6 +277,7 @@
     else if(isCompact())setChat(false);
   });
   window.essentialRoom={
+    setChat,
     sync(state,admit){
       const me=state.you;
       const teacher=me.role==='teacher';

@@ -170,7 +170,7 @@
     'Como podemos chamar você?':'请输入您的称呼','Pedir para entrar →':'申请加入 →','SUA SALA DE AULA':'您的课堂','Conectando…':'正在连接…',
     'Link para o aluno':'学生邀请链接','Copiar convite':'复制邀请','Convidar aluno':'邀请学生','Você':'您','Câmera desligada':'摄像头已关闭',
     'Seu próximo encontro':'下一堂课','começa aqui.':'从这里开始。','Convide seu aluno para a aula.':'邀请学生加入课堂。','Tela compartilhada':'共享屏幕',
-    'Expandir tela':'展开屏幕','Mostrar câmeras':'显示摄像头','Tela cheia':'全屏','Sair da tela cheia':'退出全屏','Parar compartilhamento':'停止共享',
+    'Ocultar câmeras':'隐藏摄像头','Tela cheia do material':'课件全屏','Flutuar tradução':'悬浮翻译','Fixar na lateral':'固定到侧边','Mover tradução':'移动翻译','Redimensionar tradução':'调整翻译窗口大小','Conteúdo compartilhado. Use a roda, dois toques ou dois dedos para ampliar. Arraste para mover. Use zero para ajustar.':'共享内容。滚动鼠标、轻点两次或双指缩放，拖动平移，按 0 还原。','Expandir tela':'展开屏幕','Mostrar câmeras':'显示摄像头','Tela cheia':'全屏','Sair da tela cheia':'退出全屏','Parar compartilhamento':'停止共享',
     'Expandir material e recolher câmeras':'展开教学内容并收起摄像头','Ver material e legendas em tela cheia':'全屏显示内容和字幕','Legendas da conversa':'对话字幕',
     'Ligar microfone':'开启麦克风','Desligar microfone':'关闭麦克风','Ligar câmera':'开启摄像头','Desligar câmera':'关闭摄像头','Compartilhar tela':'共享屏幕','Parar tela':'停止共享',
     'Transcrição':'文字记录','Encerrar reunião':'结束课堂','Sair da reunião':'离开课堂','Conversa da aula':'课堂对话','Tradução da conversa':'对话翻译',
