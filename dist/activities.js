@@ -13,6 +13,13 @@
  const deckBar=make('div');deckBar.id='activityNav';deckBar.hidden=true;
  $('screenStage').querySelector('.screenhead').after(deckBar);
  const slides=window.lessonPresenter;
+ function chooseSlides(){
+   if(dead||!teacher()||room.ended||room.you.status!=='accepted'||$('lessonImport').disabled)return;
+   panel.close();$('lessonFile').click();
+ }
+ const switchToFile=btn('',chooseSlides);
+ switchToFile.id='presentFile';switchToFile.hidden=true;
+ $('screenStage').querySelector('.screen-actions').prepend(switchToFile);
  let room,game,question,grant,page,received=0,sequence=0,shown='',lastMove=0,drag,dead=false;
  const teacher=()=>room?.you.role==='teacher';
  const pupils=()=>room.online.filter(m=>m.role==='student'&&room.connected(m.id));
@@ -35,8 +42,9 @@
   if(question)return play();
   if(!teacher())return;
   show(tr('Materiais da aula','教学材料'));
-  const file=btn(tr('Abrir PowerPoint, PDF ou imagens','打开 PPTX、PDF 或图片'),()=>{panel.close();$('lessonFile').click();});
-  const note=make('small',tr('PPTX com botões entre slides. Animações, macros e vídeos não são reproduzidos.','支持幻灯片之间的按钮跳转，不播放动画、宏和视频。'));
+  const file=btn(tr('Apresentar PowerPoint ou WPS','演示 PowerPoint 或 WPS 文件'),chooseSlides);
+  file.id='presentSlides';file.className='activityPrimary';
+  const note=make('small',tr('Abra o PPTX aqui e use “Passar controle” para o aluno clicar nos slides. O arquivo fica no seu dispositivo. Também aceita PDF e imagens.','在这里打开 PPTX，点击“移交控制权”让学生操作幻灯片。文件保留在本机，也支持 PDF 和图片。'));
   const objective=make('input');objective.placeholder=tr('Objetivo da atividade','练习目标');objective.maxLength=120;objective.value=goal;objective.oninput=()=>goal=objective.value;
   const type=make('select');type.add(new Option(tr('Escolher a resposta','选择答案'),'choice'));type.add(new Option(tr('Escrever a resposta','填写答案'),'write'));type.value=mode;type.onchange=()=>mode=type.value;
   const pairs=make('textarea');pairs.rows=5;pairs.placeholder='你好 = Olá\n谢谢 = Obrigado\n再见 = Até logo';pairs.value=draft;pairs.oninput=()=>draft=pairs.value;
@@ -113,9 +121,12 @@
  function publishDeck(to){
   send({op:'deck',page:page?{id:page.id,index:page.index,count:page.count,by:grant||'',key:page.key}:null},to);
  }
+ function ownDeck(){
+  return room.presenter?.id===room.you.id&&room.presenter.media?.shareKey?slides.deck():null;
+ }
  function pageChanged(){
   if(!room||!teacher()||dead)return;
-  const deck=slides.deck();
+  const deck=ownDeck();
   if(!deck||page?.key!==room.presenter?.media?.shareKey)grant=null;
   received=0;
   page=deck?{...deck,id:crypto.randomUUID(),key:room.presenter.media?.shareKey||''}:null;
@@ -123,6 +134,13 @@
  }
  function nav(){
   const active=page&&room.presenter?.id===room.teacher?.id&&page.key===room.presenter?.media?.shareKey;
+  switchToFile.hidden=!teacher()||!room.presenter||room.presenter.id!==room.you.id||!!slides.deck()||room.ended;
+  if(!switchToFile.hidden){
+    const label=tr('Abrir slides interativos','打开互动幻灯片');
+    if(switchToFile.textContent!==label)switchToFile.textContent=label;
+    switchToFile.title=tr('Escolha um arquivo para substituir a tela compartilhada','选择文件以替换当前共享屏幕');
+    switchToFile.disabled=$('lessonImport').disabled;
+  }
   deckBar.hidden=!active;
   if(!active)return;
   const can=teacher()||page.by===room.you.id;
@@ -152,7 +170,7 @@
    if(page.by===room.you.id)send({op:'move',id:page.id,seq:++sequence,...action},room.teacher.id);
    return;
   }
-  const deck=slides.deck();
+  const deck=ownDeck();
   if(!deck||page.index!==deck.index||Date.now()-lastMove<250)return;
   let to;
   if(action.step===1||action.step===-1)to=deck.index+action.step;
@@ -174,7 +192,7 @@
    if(member.role!=='student')return;
    if(p.op==='request'){publish(member.id);publishDeck(member.id);return;}
    if(p.op==='answer'&&game&&p.id===question.id)score(member,p.value);
-   if(!page||p.id!==page.id||!grant||member.id!==grant||!room.connected(grant))return;
+   if(!page||p.id!==page.id||page.key!==room.presenter?.media?.shareKey||room.presenter?.id!==room.you.id||!grant||member.id!==grant||!room.connected(grant))return;
    if(p.op==='return'){grant=null;pageChanged();}
    if(p.op==='move'&&Number.isSafeInteger(p.seq)&&p.seq>received){received=p.seq;move(p);}
    return;
@@ -203,11 +221,12 @@
   room=value;if(room.ended)return destroy();
   if(teacher()){
    if(grant&&!pupils().some(m=>m.id===grant)){grant=null;pageChanged();}
-   if(!!slides.deck()!==!!page)pageChanged();
+   const key=ownDeck()?room.presenter.media.shareKey:null;
+   if(key!==(page?.key||null))pageChanged();
   }else if(!room.teacher){question=page=null;panel.close();}
   else if(connected!==room.teacher.id&&room.connected(room.teacher.id))peerReady(room.teacher);
   buttonLabel();nav();
  }
- function destroy(){dead=true;panel.close();game=question=page=grant=null;draft=goal='';body.replaceChildren();deckBar.hidden=start.hidden=true;}
+ function destroy(){dead=true;panel.close();game=question=page=grant=null;draft=goal='';body.replaceChildren();deckBar.hidden=start.hidden=switchToFile.hidden=true;}
  window.classActivities={sync,receive,peerReady,pageChanged,destroy};
 })();
