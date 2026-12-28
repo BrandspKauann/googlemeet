@@ -43,6 +43,14 @@
     const nodes = [...doc.querySelectorAll('*')];
     if (nodes.length > 80_000) throw Error('Slide complexo demais. Exporte como PDF.');
     for (const element of nodes) {
+      // The renderer wraps a linked shape in <a>. Keep its artwork only.
+      // Its descendants are still checked individually in the nodes snapshot.
+      if (element.localName === 'a' && element.namespaceURI === 'http://www.w3.org/2000/svg') {
+        const group = doc.createElementNS(element.namespaceURI, 'g');
+        while (element.firstChild) group.appendChild(element.firstChild);
+        element.replaceWith(group);
+        continue;
+      }
       if (!allowed.has(element.localName) || element.namespaceURI !== 'http://www.w3.org/2000/svg') {element.remove(); omitted++; continue;}
       for (const attr of [...element.attributes]) {
         const name = attr.localName.toLowerCase(), value = attr.value;
