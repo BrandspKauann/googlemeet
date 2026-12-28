@@ -27,3 +27,4 @@ dist/paraformer-asr.js
 docker/
 scripts/start-whisper-online.ps1
 scripts/publish-whisper-server.mjs
+.vercel-tools-tmp/

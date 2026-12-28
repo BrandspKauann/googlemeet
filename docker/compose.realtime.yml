@@ -1,0 +1,55 @@
+name: aula-global-live
+services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ['redis-server','--save','','--appendonly','no','--maxmemory','96mb','--maxmemory-policy','noeviction']
+    networks: [private]
+    healthcheck:
+      test: ['CMD','redis-cli','ping']
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  realtime:
+    build:
+      context: ..
+      dockerfile: docker/Realtime.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks: [private,web]
+    ports: ["127.0.0.1:4787:8080"]
+    environment:
+      REDIS_URL: redis://redis:6379
+      ROOM_PUSH_SECRET: ${ROOM_PUSH_SECRET:?missing secret}
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --protocol http2 --url http://realtime:8080
+    networks: [web]
+    depends_on: [realtime]
+  turn:
+    image: coturn/coturn:4.6.3
+    networks: [media]
+    restart: unless-stopped
+    environment:
+      TURN_SECRET: ${TURN_SECRET:?missing TURN secret}
+      EXTERNAL: ${TURN_EXTERNAL_IP:-}
+    entrypoint: ['/bin/sh','-ec']
+    command:
+      - |
+        umask 077
+        printf 'static-auth-secret=%s\n' "$$TURN_SECRET" > /tmp/aula.conf
+        if [ -n "$$EXTERNAL" ]; then printf 'external-ip=%s\n' "$$EXTERNAL" >> /tmp/aula.conf; fi
+        exec turnserver -c /tmp/aula.conf --realm=aula-global --use-auth-secret --no-cli --no-tls --no-dtls --no-multicast-peers --no-tcp-relay --min-port=49160 --max-port=49259 --total-quota=100 --user-quota=8 --denied-peer-ip=10.0.0.0-10.255.255.255 --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.168.0.0-192.168.255.255 --denied-peer-ip=169.254.0.0-169.254.255.255 --denied-peer-ip=100.64.0.0-100.127.255.255 --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff --log-file=stdout --simple-log
+    ports:
+      - "${TURN_BIND:-127.0.0.1}:3478:3478/udp"
+      - "${TURN_BIND:-127.0.0.1}:3478:3478/tcp"
+      - "${TURN_BIND:-127.0.0.1}:49160-49259:49160-49259/udp"
+networks:
+  private:
+    internal: true
+  web: {}
+  media: {}

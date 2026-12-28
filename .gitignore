@@ -19,3 +19,4 @@ dist/presenter-runtime/
 dist/lesson-runtime/
 
 /dist/chinese-runtime.js
+.vercel-tools-tmp/

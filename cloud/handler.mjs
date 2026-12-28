@@ -1,3 +1,4 @@
+import {syncRoom,snapshot} from './room-sync.mjs';
 import {readHistory,writeDiagnostics} from './history.mjs';
 import {sessionToken,setSessionCookie} from './session-cookie.mjs';
 import {requireTeacherInvite} from './teacher-invite.mjs';
@@ -15,13 +16,16 @@ const language=v=>supportedLanguage(v)?v:'pt';
 const cursor=v=>typeof v==='string'&&/^\d{1,19}$/.test(v)?v:'0';
 const iso=v=>v?new Date(v).toISOString():null;
 async function body(req){if(req.body&&typeof req.body==='object'){if(JSON.stringify(req.body).length>100000)fail(413,'Dados muito grandes.');return req.body}if(typeof req.body==='string'){if(req.body.length>100000)fail(413,'Dados muito grandes.');return JSON.parse(req.body)}let chunks=[],size=0;for await(const c of req){size+=c.length;if(size>100000)fail(413,'Dados muito grandes.');chunks.push(c)}try{return JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{fail(400,'Dados inválidos.')}}
-export function createCloudHandler(dbProvider,{configured=true,asrRelay=createASRRelay(),translationRelay=createTranslationRelay(),sonioxRelay=createSonioxRelay()}={}){
+export function createCloudHandler(dbProvider,{configured=true,push=null,asrRelay=createASRRelay(),translationRelay=createTranslationRelay(),sonioxRelay=createSonioxRelay()}={}){
  return async(req,res)=>{
-  const send=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value))};
+  let notify;
+  const send=(value,status=200)=>{
+   if(status===200&&notify)push.wake(notify);
+   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value))};
   try{
    const url=new URL(req.url,'http://localhost'),route=url.searchParams.get('route')||url.pathname.replace(/^\/api\/?/,'');
    if(req.method==='POST'&&req.headers.origin&&!['http://'+req.headers.host,'https://'+req.headers.host].includes(req.headers.origin))fail(403,'Origem não autorizada.');
-   if(route==='config'){send({mode:'cloud',encrypted:true,databaseConfigured:typeof configured==='function'?configured():configured,localASR:false,remoteASR:sonioxRelay.configured()||asrRelay.configured(),remoteTranslation:sonioxRelay.configured()||translationRelay.configured(),...(sonioxRelay.configured()?{speechProvider:'soniox'}:{})});return}
+   if(route==='config'){send({mode:'cloud',encrypted:true,roomUpdates:!!push,databaseConfigured:typeof configured==='function'?configured():configured,localASR:false,remoteASR:sonioxRelay.configured()||asrRelay.configured(),remoteTranslation:sonioxRelay.configured()||translationRelay.configured(),...(sonioxRelay.configured()?{speechProvider:'soniox'}:{})});return}
    if(route==='asr/health'){send(sonioxRelay.configured()?{ready:true,configured:true,model:'Soniox stt-rt-v6',device:'cloud',billingVerified:false}:await asrRelay.health());return}
    if(route==='translation/health'){if(req.method!=='GET')fail(405,'Método não permitido.');send(sonioxRelay.configured()?{ready:true,configured:true,model:'Soniox streaming',billingVerified:false}:await translationRelay.health());return}
    const db=await dbProvider();const query=async(sql,params=[])=> (await db.query(sql,params)).rows;
@@ -59,26 +63,41 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
     await mediaLog(roomId,memberId,'server_teacher');const state=await roomState(roomId,memberId);send({roomId,token,...state});return;
    }
    const match=route.match(/^rooms\/([a-f0-9]{48})(?:\/([a-z]+))?$/);if(!match)fail(404,'Rota não encontrada.');const roomId=match[1],action=match[2]||'state';
-   let room=(await query('SELECT * FROM ag_rooms WHERE id=$1',[roomId]))[0];if(!room)fail(404,'Sala não encontrada.');
+   let room;
+   if(req.method==='POST'&&push&&['join','resume','leave','admit','lesson','media','signal','present','transcript','end','flush'].includes(action))notify=roomId;
+   const bearer=req.headers.authorization?.replace(/^Bearer /,'');
+   if(action==='sync'&&req.method==='GET'){
+    if(!bearer)fail(401,'Entrada não autorizada.');
+    const batch=await syncRoom(query,roomId,hash(bearer),cursor(url.searchParams.get('since')),cursor(url.searchParams.get('after')));
+    if(!batch)fail(401,'Entrada não autorizada.');
+    if(batch.state.ending){
+     await finalize();
+     if(room.ended_at)batch.state=await roomState(roomId,batch.state.you.id);
+    }
+    if(push&&!batch.state.ended&&batch.state.you.status!=='rejected')batch.push=push.client(roomId);
+    send(batch);return;
+   }
+   room=(await query('SELECT * FROM ag_rooms WHERE id=$1',[roomId]))[0];if(!room)fail(404,'Sala não encontrada.');
    async function finalize(){await query("UPDATE ag_rooms r SET ended_at=now() WHERE r.id=$1 AND ended_at IS NULL AND end_requested_at IS NOT NULL AND (end_deadline<=now() OR (end_requested_at<now()-interval '3 seconds' AND NOT EXISTS(SELECT 1 FROM ag_participants p WHERE p.room_id=r.id AND p.status='accepted' AND p.online AND p.last_seen>now()-interval '45 seconds' AND NOT p.flushed)))",[roomId]);room=(await query('SELECT * FROM ag_rooms WHERE id=$1',[roomId]))[0]}
    if(action==='info'){const host=(await query("SELECT language FROM ag_participants WHERE room_id=$1 AND role='teacher' LIMIT 1",[roomId]))[0];send({title:room.title,ended:!!room.ended_at,encrypted:true,teacherLanguage:host?.language||'pt',studentLanguage:room.student_language||'en'});return}
    if(action==='join'&&req.method==='POST'){
     if(room.ended_at||room.end_requested_at)fail(409,'Esta reunião já foi encerrada ou está encerrando.');const b=await body(req),name=clean(b.name,60);if(!name)fail(400,'Informe seu nome.');
     const memberId=id(),token=id();await query("INSERT INTO ag_participants(id,room_id,name,language,role,status,token_hash) VALUES($1,$2,$3,$4,'student','pending',$5)",[memberId,roomId,name,room.student_language||language(b.language),hash(token)]);await event(roomId,'members');send({roomId,token,...await roomState(roomId,memberId)});return;
    }
-   const token=req.headers.authorization?.replace(/^Bearer /,'');if(!token)fail(401,'Entrada não autorizada.');let member=(await query('SELECT * FROM ag_participants WHERE room_id=$1 AND token_hash=$2',[roomId,hash(token)]))[0];if(!member)fail(401,'Entrada não autorizada.');
+   const token=bearer;if(!token)fail(401,'Entrada não autorizada.');let member=(await query('SELECT * FROM ag_participants WHERE room_id=$1 AND token_hash=$2',[roomId,hash(token)]))[0];if(!member)fail(401,'Entrada não autorizada.');
    const accepted=()=>{if(member.status!=='accepted')fail(403,'Aguarde a aprovação da professora.')};const teacher=()=>{accepted();if(member.role!=='teacher')fail(403,'Somente a professora pode realizar esta ação.')};
    if(action==='diagnostics'){
     if(req.method!=='POST')fail(405,'Método não permitido.');
     accepted();
     send(await writeDiagnostics(query,room,member,await body(req),fail));return;
    }
-   await query("UPDATE ag_participants SET last_seen=now(),online=CASE WHEN status='accepted' THEN true ELSE online END WHERE id=$1",[member.id]);await finalize();
+   if(!member.online||Date.now()-new Date(member.last_seen).getTime()>12000)
+    await query("UPDATE ag_participants SET last_seen=now(),online=CASE WHEN status='accepted' THEN true ELSE online END WHERE id=$1",[member.id]);
+   if(room.end_requested_at&&!room.ended_at)await finalize();
    async function roomState(rid,mid){
-    const r=(await query('SELECT * FROM ag_rooms WHERE id=$1',[rid]))[0];const all=await query("SELECT *, (online AND last_seen>now()-interval '45 seconds') AS connected FROM ag_participants WHERE room_id=$1 ORDER BY CASE WHEN role='teacher' THEN 0 ELSE 1 END,id",[rid]);const self=all.find(m=>m.id===mid);const publicMember=m=>({id:m.id,name:m.name,language:m.language,role:m.role,status:m.status,online:!!m.connected,generation:m.generation,media:m.media});
+    const r=(await query('SELECT * FROM ag_rooms WHERE id=$1',[rid]))[0];const all=await query("SELECT *, (online AND last_seen>now()-interval '45 seconds') AS connected FROM ag_participants WHERE room_id=$1 ORDER BY CASE WHEN role='teacher' THEN 0 ELSE 1 END,id",[rid]);
     const seq=(await query('SELECT COALESCE(max(seq),0)::text AS cursor FROM ag_events WHERE room_id=$1',[rid]))[0].cursor;
-    const iceServers=[{urls:'stun:stun.l.google.com:19302'}];if(process.env.TURN_URL&&process.env.TURN_USERNAME&&process.env.TURN_CREDENTIAL)iceServers.push({urls:process.env.TURN_URL,username:process.env.TURN_USERNAME,credential:process.env.TURN_CREDENTIAL});
-    return {id:rid,title:r.title,teacherLanguage:all.find(m=>m.role==='teacher')?.language||'pt',studentLanguage:r.student_language||all.find(m=>m.role==='student')?.language||'en',startedAt:iso(r.started_at),lesson:publicLessonSettings(r.lesson_settings,r.ended_at?new Date(r.ended_at).getTime():Date.now()),ended:!!r.ended_at,ending:!!r.end_requested_at&&!r.ended_at,you:publicMember(self),members:all.filter(x=>x.status==='accepted'||self.role==='teacher').map(publicMember),cursor:seq,iceServers,localOnly:false,encrypted:true,incremental:true};
+    return snapshot(r,all,mid,seq);
    }
    const transcriptRow=t=>({id:t.id,seq:String(t.seq),memberId:t.member_id,name:t.name,language:t.language,payload:t.payload,clientId:t.client_id,at:iso(t.captured_at)});
    if(action==='state'){send(await roomState(roomId,member.id));return}
