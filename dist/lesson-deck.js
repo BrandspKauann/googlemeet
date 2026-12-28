@@ -4,7 +4,7 @@
   const PPTX_WARNING = 'PPTX em modo estático: animações, vídeos e alguns elementos podem diferir. Para preservar o visual, use PDF.';
   const LIMITS = Object.freeze({maxEntries: 4000, maxTotalUncompressedBytes: 160 * 1024 * 1024, maxXmlPartBytes: 8 * 1024 * 1024, maxTotalXmlBytes: 32 * 1024 * 1024});
   let runtime;
-  const loadRuntime = () => runtime ||= import('/lesson-runtime/v1/runtime.js?links=1').catch(error => { runtime = null; throw error; });
+  const loadRuntime = () => runtime ||= import('/lesson-runtime/v1/runtime.js?links=2').catch(error => { runtime = null; throw error; });
   const imageTypes = new Set(['png', 'jpg', 'jpeg', 'webp']);
   const extension = file => String(file?.name || '').split('.').pop().toLowerCase();
   function inspect(input) {

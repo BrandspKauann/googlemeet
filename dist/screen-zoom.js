@@ -12,7 +12,7 @@
   function reset(){x=0;y=0;drag=null;zoom(1)}
   function sync(){const receiving=!stage.hidden&&stop.hidden;toolbar.hidden=!receiving;if(!receiving){if(stage.hidden)source=null;reset()}}
   el('zoomIn').onclick=()=>zoom(scale+.25);el('zoomOut').onclick=()=>zoom(scale-.25);el('zoomReset').onclick=reset;
-  viewport.addEventListener('pointerdown',event=>{if(scale===1||event.button!==0)return;event.preventDefault();viewport.focus({preventScroll:true});drag={id:event.pointerId,x:event.clientX,y:event.clientY,startX:x,startY:y};viewport.setPointerCapture(event.pointerId);draw()});
+  viewport.addEventListener('pointerdown',event=>{if(scale===1||event.button!==0||event.target.closest('.slideTarget'))return;event.preventDefault();viewport.focus({preventScroll:true});drag={id:event.pointerId,x:event.clientX,y:event.clientY,startX:x,startY:y};viewport.setPointerCapture(event.pointerId);draw()});
   viewport.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.id)return;x=drag.startX+event.clientX-drag.x;y=drag.startY+event.clientY-drag.y;draw()});
   const release=event=>{if(drag&&event.pointerId===drag.id){drag=null;draw()}};viewport.addEventListener('pointerup',release);viewport.addEventListener('pointercancel',release);viewport.addEventListener('lostpointercapture',release);
   viewport.addEventListener('keydown',event=>{if(toolbar.hidden)return;const keys={ArrowLeft:[40,0],ArrowRight:[-40,0],ArrowUp:[0,40],ArrowDown:[0,-40]};if(['+','=','-','0'].includes(event.key)){event.preventDefault();event.key==='0'?reset():zoom(scale+(event.key==='-'?-.25:.25));}else if(scale>1&&keys[event.key]){event.preventDefault();const delta=keys[event.key];x+=delta[0];y+=delta[1];draw()}});

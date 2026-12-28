@@ -17,8 +17,8 @@ export function readActions(bytes) {
   }
   const all=(root,name)=>Array.from(root?.getElementsByTagNameNS('*',name)||[]);
   const first=(root,name)=>all(root,name)[0];
-  const id=node=>node?.getAttribute('r:id');
-  const targets=path=>new Map(all(xml(path),'Relationship').filter(r=>r.getAttribute('TargetMode')!=='External'&&r.getAttribute('Type')?.endsWith('/slide')&&/^(?:\/?ppt\/slides\/|slides\/)?slide\d+\.xml$/.test(r.getAttribute('Target'))).map(r=>[r.getAttribute('Id'),r.getAttribute('Target').split('/').pop()]));
+  const id=node=>node?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||node?.getAttribute('r:id');
+  const targets=path=>new Map(all(xml(path),'Relationship').filter(r=>r.getAttribute('TargetMode')!=='External'&&r.getAttribute('Type')?.endsWith('/slide')&&/^(?:\/?ppt\/slides\/|(?:\.\.\/)?slides\/|\.\/)?slide\d+\.xml$/.test(r.getAttribute('Target'))).map(r=>[r.getAttribute('Id'),r.getAttribute('Target').split('/').pop()]));
   const doc=xml('ppt/presentation.xml'), rel=targets('ppt/_rels/presentation.xml.rels');
   const pages=all(first(doc,'sldIdLst'),'sldId').map(s=>rel.get(id(s)));
   const sizeNode=first(doc,'sldSz'), w=+sizeNode?.getAttribute('cx'), h=+sizeNode?.getAttribute('cy');
@@ -44,7 +44,10 @@ export function readActions(bytes) {
       if(!off||!ext||+tr.getAttribute('rot'))continue;
       const x=(+off.getAttribute('x')-w/2)*scale/1280+.5, y=(+off.getAttribute('y')-h/2)*scale/720+.5;
       const width=+ext.getAttribute('cx')*scale/1280,height=+ext.getAttribute('cy')*scale/720;
-      if([x,y,width,height].every(Number.isFinite)&&width>0&&height>0)result.push({x,y,width,height,to});
+      if([x,y,width,height].every(Number.isFinite)&&width>0&&height>0){
+        const label=all(first(shape,'txBody'),'t').map(t=>t.textContent).join('').trim().slice(0,48);
+        result.push({x,y,width,height,to,label});
+      }
     }
     return result.reverse();
   });

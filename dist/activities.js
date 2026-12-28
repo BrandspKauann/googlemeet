@@ -118,8 +118,42 @@
     body.append(btn(tr('Encerrar exercício','结束练习'),end));
   }
  }
+ const targets=make('div');targets.id='slideTargets';$('lessonContent').append(targets);
+ const feedback=make('span');feedback.setAttribute('role','status');
+ let retry,timeout;
+ function clearMove(){
+  clearTimeout(retry);clearTimeout(timeout);feedback.textContent='';
+ }
+ function slideButtons(links){
+  // Keep the encrypted control message small. Destinations stay on the teacher's device.
+  return links.slice(0,24).map(({x,y,width,height,label})=>
+   [x,y,width,height].map(n=>Math.round(n*100000)/100000).concat(String(label||'').slice(0,32)));
+ }
+ function validButton(b){
+  return Array.isArray(b)&&b.length===5&&b.slice(0,4).every(n=>Number.isFinite(n)&&Math.abs(n)<=2)&&
+   b[2]>0&&b[3]>0&&typeof b[4]==='string'&&b[4].length<=32;
+ }
+ function renderTargets(){
+  const buttons=teacher()?slideButtons(page.links):(page.buttons||[]);
+  const id=page.id;
+  buttons.forEach((b,i)=>{
+   if(!validButton(b))return;
+   const [x,y,w,h,name]=b;
+   const label=name||tr('Botão do slide ','幻灯片按钮 ')+(i+1);
+   const choose=()=>{if(page?.id===id)move({link:i,x:x+w/2,y:y+h/2});};
+   const hit=btn('',choose);
+   hit.className='slideTarget';hit.setAttribute('aria-label',label);hit.title=label;
+   Object.assign(hit.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'});
+   // The first link returned by the reader is the topmost shape.
+   targets.prepend(hit);
+   if(buttons.length===1&&name){
+    const direct=btn(name,choose);direct.className='slideAction';direct.dataset.userContent='true';
+    deckBar.append(direct);
+   }
+  });
+ }
  function publishDeck(to){
-  send({op:'deck',page:page?{id:page.id,index:page.index,count:page.count,by:grant||'',key:page.key}:null},to);
+  send({op:'deck',page:page?{id:page.id,index:page.index,count:page.count,by:grant||'',key:page.key,buttons:grant&&(!to||grant===to)?slideButtons(page.links):[]}:null},to);
  }
  function ownDeck(){
   return room.presenter?.id===room.you.id&&room.presenter.media?.shareKey?slides.deck():null;
@@ -142,11 +176,11 @@
     switchToFile.disabled=$('lessonImport').disabled;
   }
   deckBar.hidden=!active;
-  if(!active)return;
+  if(!active){if(shown||targets.childElementCount){targets.replaceChildren();shown='';clearMove();}return;}
   const can=teacher()||page.by===room.you.id;
   const people=teacher()?pupils():[];
   const key=JSON.stringify([page.id,people.map(p=>p.id),grant,can,zh()]);
-  if(shown===key)return;shown=key;deckBar.replaceChildren();
+  if(shown===key)return;shown=key;deckBar.replaceChildren();targets.replaceChildren();clearMove();
   const back=btn('←',()=>move({step:-1})),forward=btn('→',()=>move({step:1}));
   back.disabled=page.index===0;forward.disabled=page.index+1===page.count;
   back.title=tr('Slide anterior','上一页');forward.title=tr('Próximo slide','下一页');
@@ -163,28 +197,56 @@
     if(grant)deckBar.append(btn(tr('Retomar controle','收回控制权'),()=>{grant=null;pageChanged();}));
     if(page.links.length)deckBar.append(make('small',tr('Botões ativos','可点击按钮')+' · '+page.links.length));
   }else if(can)deckBar.append(btn(tr('Sua vez · devolver','您可操作 · 归还'),()=>send({op:'return',id:page.id},room.teacher.id)));
+  if(can){renderTargets();deckBar.append(feedback);}
+ }
+ function requestMove(action){
+  const id=page.id, by=room.teacher.id, packet={op:'move',id,seq:++sequence,...action};
+  clearMove();
+  feedback.textContent=tr('Abrindo…','正在打开…');
+  const sendClick=()=>{
+   if(page?.id===id&&page.by===room.you.id&&!deckBar.hidden&&!dead)
+    Promise.resolve(send(packet,by)).catch(()=>{});
+  };
+  sendClick();
+  // A lost click may be retried once. The teacher checks both the page ID and sequence.
+  retry=setTimeout(sendClick,1000);
+  timeout=setTimeout(()=>{
+   if(page?.id!==id||dead||deckBar.hidden)return;
+   feedback.textContent=tr('Sem confirmação. Tente novamente.','未收到确认，请重试。');
+   Promise.resolve(send({op:'request'},by)).catch(()=>{});
+  },3500);
  }
  function move(action){
   if(!page||deckBar.hidden||dead)return;
   if(!teacher()){
-   if(page.by===room.you.id)send({op:'move',id:page.id,seq:++sequence,...action},room.teacher.id);
+   if(page.by===room.you.id)requestMove(action);
    return;
   }
   const deck=ownDeck();
   if(!deck||page.index!==deck.index||Date.now()-lastMove<250)return;
   let to;
   if(action.step===1||action.step===-1)to=deck.index+action.step;
+  else if(Number.isInteger(action.link)&&action.link>=0&&action.link<24)to=deck.links[action.link]?.to;
   else if([action.x,action.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1)){
     to=deck.links.find(r=>action.x>=r.x&&action.x<=r.x+r.width&&action.y>=r.y&&action.y<=r.y+r.height)?.to;
   }
-  if(Number.isInteger(to)&&to>=0&&to<deck.count){lastMove=Date.now();slides.navigate(to);}
+  if(Number.isInteger(to)&&to>=0&&to<deck.count){
+   const id=page.id;lastMove=Date.now();
+   slides.navigate(to).then(ok=>{
+    if(ok===false&&page?.id===id)feedback.textContent=tr('Não foi possível abrir o slide. Tente novamente.','无法打开幻灯片，请重试。');
+   });
+  }
  }
  const view=$('screenViewport');
  view.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];},true);
  view.addEventListener('click',e=>{
-  if(!page||!drag||deckBar.hidden||$('screenStage').classList.contains('screen-annotating')||Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>6||e.target.closest('button,input,textarea,select'))return;
+  if(!page||!drag||deckBar.hidden||$('lessonContent').querySelector('.lesson-annotations-surface[data-editing=true]')||Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>6||e.target.closest('button,input,textarea,select'))return;
   const box=$('lessonContent').getBoundingClientRect();
-  move({x:(e.clientX-box.left)/box.width,y:(e.clientY-box.top)/box.height});
+  if(!box.width||!box.height)return;
+  const x=(e.clientX-box.left)/box.width,y=(e.clientY-box.top)/box.height;
+  if(!teacher()&&page.buttons?.length&&page.buttons.length<24&&
+     !page.buttons.some(([l,t,w,h])=>x>=l&&x<=l+w&&y>=t&&y<=t+h))return;
+  move({x,y});
  },true);
  function receive(member,p){
   if(dead||!room||room.ended||room.you.status!=='accepted'||!room.online.some(m=>m.id===member.id&&m.status==='accepted'))return;
@@ -207,6 +269,7 @@
   if(p.op==='deck'){
    const d=p.page;
    if(d&&(!valid(d.id)||!Number.isInteger(d.index)||!Number.isInteger(d.count)||d.index<0||d.index>=d.count||d.count>200||typeof d.key!=='string'||typeof d.by!=='string'))return;
+   if(d?.buttons!==undefined&&(!Array.isArray(d.buttons)||d.buttons.length>24||!d.buttons.every(validButton)))return;
    page=d;nav();
   }
  }
@@ -227,6 +290,6 @@
   else if(connected!==room.teacher.id&&room.connected(room.teacher.id))peerReady(room.teacher);
   buttonLabel();nav();
  }
- function destroy(){dead=true;panel.close();game=question=page=grant=null;draft=goal='';body.replaceChildren();deckBar.hidden=start.hidden=switchToFile.hidden=true;}
+ function destroy(){dead=true;clearMove();targets.remove();panel.close();game=question=page=grant=null;draft=goal='';body.replaceChildren();deckBar.hidden=start.hidden=switchToFile.hidden=true;}
  window.classActivities={sync,receive,peerReady,pageChanged,destroy};
 })();

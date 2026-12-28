@@ -19,7 +19,7 @@
   if (zoom && actions) actions.before(zoom);
   const content = document.createElement('div'); content.id = 'lessonContent'; viewport.append(content);
   const sourceCanvas = document.createElement('canvas'); sourceCanvas.id = 'lessonSource'; sourceCanvas.hidden = true; document.body.append(sourceCanvas);
-  let hooks, current, controller, session = '', page = '', allowStudents = true, localSource = null, deckActive = false, loading = false, disposed = false;
+  let hooks, current, controller, session = '', page = '', allowStudents = true, localSource = null, deckActive = false, startingDeck = false, loading = false, disposed = false;
   let view = {scale: 1, x: 0, y: 0}, epoch = '', revision = 0;
   let remoteSession = '', remotePage = '', remoteEpoch = '', remoteAllowStudents = false, remoteReady = false, lastRevision = 0, proposalSequence = 0, pendingSnapshot = null, snapshotTimer;
   const proposals = new Map(), resyncAt = new Map();
@@ -135,7 +135,10 @@
       }});
       if (!await controller.load(files.length === 1 ? files[0] : files)) return;
       if(disposed||current.ended||!isTeacher()||current.you.status!=='accepted'){controller.close();return;}
-      deckActive = true; await hooks.startDeck(sourceCanvas); el('lessonSlides').hidden = false;window.classActivities?.pageChanged();
+      startingDeck = true;
+      try { deckActive = true; await hooks.startDeck(sourceCanvas); }
+      finally { startingDeck = false; }
+      el('lessonSlides').hidden = false;window.classActivities?.pageChanged();
       status('Use as setas para trocar os slides. Animações e vídeos do PPTX podem não ser reproduzidos.');
     } catch (error) { deckActive = false; window.classActivities?.pageChanged(); controller?.close(); reportError(error.message || 'Não foi possível abrir. Tente exportar o PowerPoint como PDF.'); }
     finally { loading = false; openButton.disabled = false; el('lessonImport').disabled = false; el('lessonFile').value = ''; }
@@ -255,11 +258,11 @@
     proposals.clear(); resyncAt.clear(); taskDraft.value = ''; taskPanel.hidden = true; openButton.disabled = true; bar.hidden = true;
   }
   window.lessonPresenter = {
-    deck(){return deckActive && controller && active() && current.presenter?.id===current.you?.id ? {index:controller.index,count:controller.count,links:controller.links} : null;},
+    deck(){return deckActive && !startingDeck && controller && active() && current.presenter?.id===current.you?.id ? {index:controller.index,count:controller.count,links:controller.links} : null;},
     async navigate(index){
-      if(loading||!isTeacher()||!this.deck()||!Number.isInteger(index)||index<0||index>=controller.count)return;
+      if(loading||!isTeacher()||!this.deck()||!Number.isInteger(index)||index<0||index>=controller.count)return false;
       loading=true;
-      try{await controller.go(index);}catch(error){reportError(error.message);}finally{loading=false;}
+      try{return await controller.go(index);}catch(error){reportError(error.message);return false;}finally{loading=false;}
     },
     configure(value) { hooks = value; }, sync, receive, peerReady, stopDeck, destroy};
 })();

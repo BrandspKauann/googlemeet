@@ -49,3 +49,26 @@ test('slide control is cleared when sharing changes and cannot control another p
  room.presenter=null;context.sync(room);
  assert.equal(context.current()[0],undefined);assert.equal(context.current()[1],null);
 });
+
+test('slide buttons use the local destination even if click coordinates are missing',()=>{
+ const src=fs.readFileSync('dist/activities.js','utf8');
+ const deck={index:0,count:7,links:[{x:.30,y:.72,width:.4,height:.16,to:1,label:'Começar'}]};
+ const moved=[];
+ const env={page:{index:0,id:'first'},dead:false,deckBar:{hidden:false},teacher:()=>true,ownDeck:()=>deck,
+  lastMove:0,slides:{navigate:async i=>{moved.push(i);return true;}}};
+ vm.runInNewContext(src.slice(src.indexOf(' function move(action)'),src.indexOf(' const view=')),env);
+ env.move({link:3});env.move({link:0,to:6});assert.deepEqual(moved,[1]);
+ env.lastMove=0;env.move({x:.5,y:.81});assert.deepEqual(moved,[1,1]);
+ env.lastMove=0;env.deckBar.hidden=true;env.move({link:0});assert.equal(moved.length,2);
+});
+
+test('student retries a dropped click once on the same slide and never after revocation',()=>{
+ const src=fs.readFileSync('dist/activities.js','utf8');
+ const packets=[],timers=[];
+ const env={page:{id:'slide',by:'me'},room:{teacher:{id:'T'},you:{id:'me'}},sequence:0,dead:false,
+  deckBar:{hidden:false},feedback:{},tr:s=>s,clearMove(){},send:p=>packets.push(p),setTimeout:fn=>timers.push(fn)};
+ vm.runInNewContext(src.slice(src.indexOf(' function requestMove('),src.indexOf(' function move(action)')),env);
+ env.requestMove({link:0});timers[0]();assert.equal(packets.length,2);
+ assert.equal(packets[0].seq,packets[1].seq);
+ env.requestMove({link:1});env.page.by='';timers[2]();assert.equal(packets.length,3);
+});

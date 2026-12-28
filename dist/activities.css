@@ -36,3 +36,11 @@
 
 #meeting #screenStage #presentFile{background:#eeeaff;color:#4c36bb}
 #meeting #screenStage .screenhead:has(#presentFile:not([hidden])),#meeting #screenStage .screen-actions:has(#presentFile:not([hidden])){flex-wrap:wrap;max-width:100%}
+
+#meeting #slideTargets{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4}
+#meeting #slideTargets .slideTarget{position:absolute;display:block;background:transparent;box-shadow:none;outline-offset:-3px;cursor:pointer;pointer-events:auto;touch-action:manipulation;min-width:0;min-height:0;border:0;padding:0;margin:0;border-radius:6px;transform:none}
+#meeting #slideTargets .slideTarget:is(:hover,:focus-visible){background:#836eff20;outline:3px solid #8e79ff}
+#meeting #slideTargets .slideTarget:active{background:#876aff52}
+#meeting #lessonContent:has(.lesson-annotations-surface[data-editing=true]) #slideTargets{display:none}
+#meeting #activityNav .slideAction{background:#5235ba;color:white;max-width:min(220px,48vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#meeting #activityNav [role=status]:empty{display:none}
