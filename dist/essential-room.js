@@ -178,7 +178,25 @@
   actions.prepend(translation);
   const ccLabel=document.createElement('span');
   ccLabel.className='student-cc-label';cc.append(ccLabel);
-  let lastTranslationState;
+  let lastTranslationState,restricted=false,priorLayout;
+  function restrictCaptions(lock){
+    if(lock===restricted)return;
+    restricted=lock;
+    meeting.classList.toggle('chat-only',lock);
+    cc.hidden=lock;
+    if(lock){
+      priorLayout={chat:!meeting.classList.contains('chat-closed'),hidden:meeting.classList.contains('captions-hidden')};
+      window.lessonCompanion?.close();
+      meeting.classList.add('captions-hidden');
+      setChat(false);
+    }else{
+      meeting.classList.toggle('captions-hidden',priorLayout.hidden);
+      setChat(priorLayout.chat);
+    }
+    get('finalDownload').hidden=lock;
+    get('endDialog').querySelector('p').hidden=lock;
+    column.querySelector('.captions-paused').textContent=lock?'Escreva uma mensagem para começar.':'Legendas ocultas. Você ainda pode escrever.';
+  }
   const column=room.querySelector('.caption');
   column.id='essentialConversation';
   chat.setAttribute('aria-controls',column.id);
@@ -230,6 +248,7 @@
   // Both controls change only the student's layout. The microphone and shared captions stay live.
   translation.onclick=()=>cc.click();
   cc.onclick=()=>{
+    if(restricted)return;
     if(meeting.dataset.role==='student'){
       const show=meeting.classList.contains('chat-closed')||meeting.classList.contains('captions-hidden')||meeting.classList.contains('filters-open');
       if(show)window.beautyCamera?.closePanel();
@@ -311,12 +330,13 @@
       const teacher=me.role==='teacher';
       const accepted=me.status==='accepted'&&!state.ended&&!state.ending;
       syncRequests(teacher&&accepted&&admit?state.members:[],admit);
+      restrictCaptions(!teacher&&state.lesson?.captionsAudience==='teacher');
+      translation.hidden=teacher||!accepted||restricted;
       const next=me.role+':'+me.status;
       if(initialState!==next){
         initialState=next;
         get('selfTile').dataset.role=me.role;
         meeting.dataset.role=me.role;
-        translation.hidden=teacher||!accepted;
         updateChatState();
         const pending=me.status==='pending',rejected=me.status==='rejected';
         emptyTitle.textContent=teacher?'Convide seu aluno':pending?'Aguardando aprovação':rejected?'Entrada recusada':'Aguardando a professora';

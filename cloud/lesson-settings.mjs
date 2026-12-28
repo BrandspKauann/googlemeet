@@ -13,18 +13,25 @@ export function lessonSettings(input = {}) {
     startedAt, runningSince: status === 'running' ? runningSince : null,
     elapsedMs: Number.isFinite(stored.elapsedMs) ? Math.max(0, Math.min(MAX_ELAPSED, Math.floor(stored.elapsedMs))) : 0,
     captionsEnabled: stored.captionsEnabled !== false,
+    captionsAudience: stored.captionsAudience === 'teacher' ? 'teacher' : 'all',
+    captionsRevision: Number.isSafeInteger(stored.captionsRevision) ? stored.captionsRevision : 0,
   };
 }
 
 export function updateLessonSettings(stored, patch, now = Date.now()) {
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !['action', 'durationMinutes', 'captionsEnabled'].includes(key))) reject(400, 'Configuração da aula inválida.');
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !['action', 'durationMinutes', 'captionsEnabled', 'captionsAudience'].includes(key))) reject(400, 'Configuração da aula inválida.');
   if (!Object.keys(patch).length) reject(400, 'Informe a alteração da aula.');
   if (patch.action !== undefined && !['start', 'pause', 'resume', 'reset'].includes(patch.action)) reject(400, 'Ação de cronômetro inválida.');
   if (patch.durationMinutes !== undefined && (!Number.isInteger(patch.durationMinutes) || patch.durationMinutes < 5 || patch.durationMinutes > 240)) reject(400, 'A duração deve ser de 5 a 240 minutos.');
   if (patch.captionsEnabled !== undefined && typeof patch.captionsEnabled !== 'boolean') reject(400, 'Informe se a tradução está ativada.');
+  if (patch.captionsAudience !== undefined && !['teacher', 'all'].includes(patch.captionsAudience)) reject(400, 'Visibilidade da tradução inválida.');
   const next = lessonSettings(stored), iso = new Date(now).toISOString();
   if (patch.durationMinutes !== undefined) next.durationMinutes = patch.durationMinutes;
   if (patch.captionsEnabled !== undefined) next.captionsEnabled = patch.captionsEnabled;
+  if (patch.captionsAudience !== undefined && patch.captionsAudience !== next.captionsAudience) {
+    next.captionsAudience = patch.captionsAudience;
+    next.captionsRevision++;
+  }
   if (patch.action === 'reset') Object.assign(next, {status: 'idle', startedAt: null, runningSince: null, elapsedMs: 0});
   else if (patch.action === 'start' || patch.action === 'resume') {
     if (next.status !== 'running') {

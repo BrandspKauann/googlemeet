@@ -87,9 +87,13 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
     send({events:visible.map(e=>({seq:e.seq,type:e.type,data:e.data})),cursor:rows.at(-1)?.seq||since,more:rows.length===100,state:await roomState(roomId,member.id)});return;
    }
    if(action==='transcripts'){
-    accepted();let rows;const after=cursor(url.searchParams.get('after')),before=url.searchParams.get('before');
-    if(before||url.searchParams.get('latest')==='true'){rows=await query('SELECT t.*,p.name,p.language FROM ag_transcripts t JOIN ag_participants p ON p.id=t.member_id WHERE t.room_id=$1 AND ($2::bigint=0 OR t.seq<$2::bigint) ORDER BY t.seq DESC LIMIT 100',[roomId,before?cursor(before):'0']);rows.reverse()}
-    else rows=await query('SELECT t.*,p.name,p.language FROM ag_transcripts t JOIN ag_participants p ON p.id=t.member_id WHERE t.room_id=$1 AND t.seq>$2::bigint ORDER BY t.seq LIMIT 100',[roomId,after]);
+    accepted();let rows;
+    // Filter before pagination. Private speech stays private after a return to shared captions.
+    const scope=member.role==='teacher' ? '' : lessonSettings(room.lesson_settings).captionsAudience==='teacher'
+      ? " AND t.payload->>'audience'='chat'" : " AND (t.payload->>'audience') IS DISTINCT FROM 'teacher'";
+    const after=cursor(url.searchParams.get('after')),before=url.searchParams.get('before');
+    if(before||url.searchParams.get('latest')==='true'){rows=await query(`SELECT t.*,p.name,p.language FROM ag_transcripts t JOIN ag_participants p ON p.id=t.member_id WHERE t.room_id=$1${scope} AND ($2::bigint=0 OR t.seq<$2::bigint) ORDER BY t.seq DESC LIMIT 100`,[roomId,before?cursor(before):'0']);rows.reverse()}
+    else rows=await query(`SELECT t.*,p.name,p.language FROM ag_transcripts t JOIN ag_participants p ON p.id=t.member_id WHERE t.room_id=$1${scope} AND t.seq>$2::bigint ORDER BY t.seq LIMIT 100`,[roomId,after]);
     send({records:rows.map(transcriptRow),cursor:rows.at(-1)?String(rows.at(-1).seq):after,more:rows.length===100});return;
    }
    if(action==='usage'){
@@ -145,7 +149,20 @@ export function createCloudHandler(dbProvider,{configured=true,asrRelay=createAS
     const clientId=clean(b.clientId,80),payload=b.payload,at=new Date(b.capturedAt);
     if(b.text||b.rawText||!clientId||!payload||Object.keys(payload).some(k=>!['v','algorithm','iv','ciphertext'].includes(k))||payload.v!==1||payload.algorithm!=='AES-GCM'||!(/^[A-Za-z0-9+/]{16}$/.test(payload.iv||''))||typeof payload.ciphertext!=='string'||payload.ciphertext.length<24||payload.ciphertext.length>30000||!/^[A-Za-z0-9+/]+={0,2}$/.test(payload.ciphertext)||!Number.isFinite(at.getTime()))fail(400,'Envie uma fala criptografada válida.');
     if(at.getTime()>Date.now()+300000||at.getTime()<new Date(room.started_at).getTime()-300000||(room.ended_at&&at.getTime()>new Date(room.ended_at).getTime()+300000))fail(400,'Horário da fala incompatível com a reunião.');
-    const rows=await query('INSERT INTO ag_transcripts(id,room_id,member_id,client_id,payload,captured_at) VALUES($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT(room_id,member_id,client_id) DO UPDATE SET payload=ag_transcripts.payload RETURNING *',[id(),roomId,member.id,clientId,JSON.stringify(payload),at.toISOString()]);send(transcriptRow({...rows[0],name:member.name,language:member.language}));return;
+    // Only routing metadata is visible. Recheck the current policy on insert, including delayed uploads.
+    const audience=b.chat===true?'chat':b.teacherOnly===true?'teacher':'all';
+    const revision=Number.isSafeInteger(b.captionsRevision)?b.captionsRevision:0;
+    const [row]=await query(`INSERT INTO ag_transcripts(id,room_id,member_id,client_id,payload,captured_at)
+      SELECT $1,$2,$3,$4,$5::jsonb || CASE
+        WHEN $7::text='chat' THEN '{"audience":"chat"}'::jsonb
+        WHEN $7::text='teacher' OR lesson_settings->>'captionsAudience'='teacher'
+          OR COALESCE(lesson_settings->>'captionsRevision','0')<>$8::text THEN '{"audience":"teacher"}'::jsonb
+        ELSE '{}'::jsonb END,$6 FROM ag_rooms WHERE id=$2
+      ON CONFLICT(room_id,member_id,client_id) DO UPDATE SET payload=ag_transcripts.payload RETURNING *`,
+      [id(),roomId,member.id,clientId,JSON.stringify(payload),at.toISOString(),audience,String(revision)]);
+    if(member.role!=='teacher'&&row.payload.audience==='teacher')send({clientId,seq:String(row.seq),teacherOnly:true});
+    else send(transcriptRow({...row,name:member.name,language:member.language}));
+    return;
    }
    if(room.ended_at)fail(409,'Reunião encerrada.');
    if(action==='present'){

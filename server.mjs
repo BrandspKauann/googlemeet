@@ -20,7 +20,9 @@ export function createApp(dataDir=path.join(root,'data'),asrConfig={url:'http://
  const fail=(code,message)=>{throw Object.assign(new Error(message),{code})};
  const emit=(r,type,data,to)=>{let list=events.get(r.id)||[];list.push({seq:(list.at(-1)?.seq||0)+1,type,data,to});events.set(r.id,list.slice(-2000))};
  const publicMember=m=>({id:m.id,generation:m.generation||0,name:m.name,language:m.language,role:m.role,status:m.status,online:m.online,media:m.media||{}});
- const state=(r,m)=>({id:r.id,cursor:(events.get(r.id)||[]).at(-1)?.seq||0,title:r.title,lesson:publicLessonSettings(r.lesson,r.endedAt?Date.parse(r.endedAt):Date.now()),teacherLanguage:r.members.find(x=>x.role==='teacher')?.language||'pt',studentLanguage:r.studentLanguage||r.members.find(x=>x.role==='student')?.language||'en',ended:r.ended,ending:!!r.ending,startedAt:r.startedAt,you:publicMember(m),members:r.members.filter(x=>x.status==='accepted'||m.role==='teacher').map(publicMember),transcripts:m.status==='accepted'?r.transcripts:[],iceServers:[{urls:'stun:stun.l.google.com:19302'}],localOnly:true});
+ const visibleText=(r,m,t)=>m.role==='teacher'||t.kind==='typed'||(!t.teacherOnly&&r.lesson?.captionsAudience!=='teacher');
+ const receipt=(r,m,t)=>visibleText(r,m,t)?t:{clientId:t.clientId,teacherOnly:true};
+ const state=(r,m)=>({id:r.id,cursor:(events.get(r.id)||[]).at(-1)?.seq||0,title:r.title,lesson:publicLessonSettings(r.lesson,r.endedAt?Date.parse(r.endedAt):Date.now()),teacherLanguage:r.members.find(x=>x.role==='teacher')?.language||'pt',studentLanguage:r.studentLanguage||r.members.find(x=>x.role==='student')?.language||'en',ended:r.ended,ending:!!r.ending,startedAt:r.startedAt,you:publicMember(m),members:r.members.filter(x=>x.status==='accepted'||m.role==='teacher').map(publicMember),transcripts:m.status==='accepted'?r.transcripts.filter(t=>visibleText(r,m,t)):[],iceServers:[{urls:'stun:stun.l.google.com:19302'}],localOnly:true});
  const member=(req,r)=>{const token=req.headers.authorization?.replace(/^Bearer /,'');const m=r.members.find(m=>m.token===token);if(!m)fail(401,'Entrada não autorizada. Abra novamente o link da sala.');return m};
  const accepted=m=>{if(m.status!=='accepted')fail(403,'Aguarde a aprovação da professora.')};
  const teacher=m=>{accepted(m);if(m.role!=='teacher')fail(403,'Somente a professora pode realizar esta ação.')};
@@ -72,7 +74,7 @@ export function createApp(dataDir=path.join(root,'data'),asrConfig={url:'http://
     if(action==='resume'&&req.method==='POST'){m.generation=(m.generation||0)+1;m.media={};emit(r,'members',{});save();json(state(r,m));return}
     if(action==='state'){json(state(r,m));return}
     if(action==='events'){
-     const since=Number(url.searchParams.get('since'))||0;const all=events.get(r.id)||[];const list=all.filter(e=>e.seq>since&&(!e.to||e.to===m.id)&& (m.status==='accepted'||e.type==='members'||e.type==='ended'));
+     const since=Number(url.searchParams.get('since'))||0;const all=events.get(r.id)||[];const list=all.filter(e=>e.seq>since&&(e.type!=='transcript'||visibleText(r,m,e.data))&&(!e.to||e.to===m.id)&& (m.status==='accepted'||e.type==='members'||e.type==='ended'));
      for(const other of r.members){if(other.online&&Date.now()-(other.lastSeen||0)>15000){other.online=false;emit(r,'members',{})}}
      json({events:list,cursor:all.at(-1)?.seq||since,state:state(r,m)});return;
     }
@@ -119,16 +121,17 @@ export function createApp(dataDir=path.join(root,'data'),asrConfig={url:'http://
      emit(r,'members',{});json({ok:true});return
     }
     if(action==='transcript'){
-     const original=text(b.text,2000);if(!original)fail(400,'Fala vazia.');const clientId=text(b.clientId,80);const existing=r.transcripts.find(t=>t.memberId===m.id&&clientId&&t.clientId===clientId);if(existing){json(existing);return}
+     const original=text(b.text,2000);if(!original)fail(400,'Fala vazia.');const clientId=text(b.clientId,80);const existing=r.transcripts.find(t=>t.memberId===m.id&&clientId&&t.clientId===clientId);if(existing){json(receipt(r,m,existing));return}
      const kind=b.kind==='gap'?'gap':b.kind==='typed'?'typed':'speech';let displayed=original,punctuation=kind==='speech'?'off':'unchanged';const capturedAt=new Date().toISOString();
      if(kind==='speech'&&b.punctuation!==false){
       punctuation='unavailable';
       if(asrConfig.secret){try{const response=await fetch(asrConfig.url+'/punctuate',{method:'POST',headers:{Authorization:'Bearer '+asrConfig.secret,'Content-Type':'application/json'},body:JSON.stringify({text:original,language:m.language}),signal:AbortSignal.timeout(2000)});if(response.ok){const result=await response.json();const fingerprint=s=>s.normalize('NFC').replace(/[\p{P}\s]/gu,'').toLowerCase();if(typeof result.text==='string'&&fingerprint(result.text)===fingerprint(original)){displayed=result.text;punctuation=displayed===original?'preserved':'applied';}}}catch{}}
      }
      // Retrying while punctuation is running must not duplicate a phrase.
-     const retried=r.transcripts.find(t=>t.memberId===m.id&&clientId&&t.clientId===clientId);if(retried){json(retried);return}
+     const retried=r.transcripts.find(t=>t.memberId===m.id&&clientId&&t.clientId===clientId);if(retried){json(receipt(r,m,retried));return}
      if(r.ended)fail(409,'Reunião encerrada.');
-     const t={id:id(),clientId,memberId:m.id,name:m.name,language:m.language,text:displayed,rawText:typeof b.rawText==='string'&&b.rawText.normalize('NFC').replace(/[\p{P}\s]/gu,'').toLowerCase()===original.normalize('NFC').replace(/[\p{P}\s]/gu,'').toLowerCase()?text(b.rawText,2000):original,punctuation,kind,liveTurnId:typeof b.liveTurnId==='string'?text(b.liveTurnId,100):undefined,at:capturedAt};r.transcripts.push(t);save();emit(r,'transcript',t);json(t);return;
+     const teacherOnly=kind!=='typed'&&(b.teacherOnly===true||r.lesson?.captionsAudience==='teacher'||(b.captionsRevision??0)!==(r.lesson?.captionsRevision??0));
+     const t={id:id(),clientId,...(teacherOnly?{teacherOnly:true}:{}),memberId:m.id,name:m.name,language:m.language,text:displayed,rawText:typeof b.rawText==='string'&&b.rawText.normalize('NFC').replace(/[\p{P}\s]/gu,'').toLowerCase()===original.normalize('NFC').replace(/[\p{P}\s]/gu,'').toLowerCase()?text(b.rawText,2000):original,punctuation,kind,liveTurnId:typeof b.liveTurnId==='string'?text(b.liveTurnId,100):undefined,at:capturedAt};r.transcripts.push(t);save();emit(r,'transcript',t);json(receipt(r,m,t));return;
     }
     fail(404,'Ação não encontrada.');
    }

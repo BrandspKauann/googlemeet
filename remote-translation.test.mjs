@@ -14,6 +14,7 @@ function setup(remote=true){
     recordRole:record=>record.data.role,latestRecord:role=>[...context.records.values()].filter(record=>record.data.role===role).at(-1),
     api:async(action,body)=>{requests.push({action,body});if(unavailable)throw new Error('Servidor de tradução indisponível.');return {text:'Olá. Quantas letras tem a palavra “carro”?' };}};
   vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('const privateTurns='),source.indexOf('const liveCaptions=window.liveCaptionFactory')),context);
   vm.runInContext(fs.readFileSync(new URL('./dist/language-routing.js',import.meta.url),'utf8'),context);
   vm.runInContext(source.slice(source.indexOf('function configureTranslationUI('),source.indexOf("$('prepareTranslate').onclick=")),context);
   vm.runInContext(source.slice(source.indexOf('function captionLines('),source.indexOf('async function exportTranscript(')),context);
@@ -96,4 +97,50 @@ test('each viewer sees their own language first regardless of who spoke English 
     viewer==='en'?['en','Hello','zh','你好']:['zh','你好','en','Hello']);
   }
  }
+});
+
+test('private captions keep the typed chat available without rendering speech to students',async()=>{
+ const {context:c,captions,requests}=setup();
+ const messages=[];
+ c.window.conversationUI={record:data=>messages.push(data.text)};
+ c.state.lesson={captionsAudience:'teacher',captionsRevision:1};
+ c.state.you={role:'student'};
+ await c.queueTranslation(record('private'));
+ const chat=record('hi');chat.data.kind='typed';
+ await c.queueTranslation(chat);
+ assert.deepEqual(messages,['hi']);
+ assert.equal(requests.length,0);assert.equal(captions.length,0);
+ c.state.you.role='teacher';
+ const speech=record('private');c.records.set(speech.data.id,speech);
+ await c.queueTranslation(speech);
+ assert.equal(captions.at(-1)[2],'private');
+ assert.equal(captions.at(-1)[1],speech.translations.pt);
+});
+
+test('private previews only go to the teacher, even across audience changes',async()=>{
+ const {context:c}=setup();
+ const sent=[];
+ c.state.lesson={captionsAudience:'teacher',captionsRevision:1};
+ c.state.you={id:'s',role:'student'};
+ c.window.roomSecurity={encode:async body=>body};
+ c.window.liveCaptionFactory={create:config=>config};
+ c.crypto={randomUUID:()=> 'turn-client'};
+ c.finished=false;
+ c.peers=new Map(['student','teacher'].map(role=>[role,{member:{role},captions:{readyState:'open',bufferedAmount:0,send:()=>sent.push(role)}}]));
+ const start=source.indexOf('const liveCaptions=window.liveCaptionFactory');
+ const code=source.slice(start,source.indexOf('\n});',start)+4);
+ vm.runInContext('let previewSend=Promise.resolve();'+code.replace('const liveCaptions=', 'liveCaptions='),c);
+ c.liveCaptions.send({turnId:'first'});
+ await vm.runInContext('previewSend',c);
+ assert.deepEqual(sent,['teacher']);
+ c.state.you.role='teacher';sent.length=0;
+ c.liveCaptions.send({turnId:'private'});
+ c.state.lesson={captionsAudience:'all',captionsRevision:2};
+ c.liveCaptions.send({turnId:'private'});
+ await vm.runInContext('previewSend',c);
+ assert.deepEqual(sent,[]);
+ c.peers.delete('teacher');
+ c.liveCaptions.send({turnId:'public'});
+ await vm.runInContext('previewSend',c);
+ assert.deepEqual(sent,['student']);
 });

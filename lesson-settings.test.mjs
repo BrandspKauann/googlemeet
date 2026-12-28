@@ -32,7 +32,7 @@ test('lesson settings reject forged client clock fields and bounded invalid dura
   assert.equal(lessonSettings({elapsedMs: -1, durationMinutes: 999, status: 'running', runningSince: 'not-a-date'}).elapsedMs, 0);
 });
 
-test('teacher controls persist across sessions; students cannot bill while captions are disabled', async () => {
+test('teacher controls persist across sessions; students cannot bill while captions are disabled', async t => {
   const db = new PGlite(), schema = fs.readFileSync(new URL('./db/schema.sql', import.meta.url), 'utf8');
   await db.exec(schema); await db.exec(schema);
   const calls = {soniox: 0, asr: 0, translate: 0, usage: []};
@@ -87,6 +87,32 @@ test('teacher controls persist across sessions; students cannot bill while capti
     assert.equal((await (await req(route + '/state', undefined, teacher)).json()).lesson.status, 'idle');
     const otherAfter = await (await req(otherRoute + '/state', undefined, otherTeacher)).json();
     assert.equal(otherAfter.lesson.status, 'running'); assert.equal(otherAfter.lesson.durationMinutes, 120); assert.equal(otherAfter.lesson.captionsEnabled, true);
+    await t.test('only the teacher receives private speech, including delayed and replayed turns', async () => {
+      const save=async (who,clientId,extra={})=>{
+        const response=await req(route+'/transcript',{clientId,capturedAt:new Date().toISOString(),
+          payload:{v:1,algorithm:'AES-GCM',iv:'a'.repeat(16),ciphertext:'b'.repeat(40)},...extra},who);
+        assert.equal(response.status,200);return response.json();
+      };
+      const read=async (who,page='after=0')=>(await (await req(route+'/transcripts?'+page,undefined,who)).json()).records.map(row=>row.clientId);
+      await save(teacher,'public');
+      assert.equal((await req(route+'/lesson',{captionsAudience:'teacher'},student)).status,403);
+      assert.equal((await req(route+'/lesson',{captionsAudience:'everybody'},teacher)).status,400);
+      const {lesson}=await (await req(route+'/lesson',{captionsAudience:'teacher'},teacher)).json();
+      assert.equal(lesson.captionsEnabled,true);
+      assert.equal(lesson.captionsAudience,'teacher');
+      assert.equal((await req(route+'/soniox',{},student)).status,200);
+      await save(teacher,'private');
+      const ack=await save(student,'reply',{captionsRevision:lesson.captionsRevision});
+      assert.equal(ack.payload,undefined);assert.equal(ack.teacherOnly,true);
+      await save(student,'message',{chat:true});
+      assert.deepEqual(await read(student),['message']);
+      const shared=await (await req(route+'/lesson',{captionsAudience:'all'},teacher)).json();
+      await save(student,'delayed',{captionsRevision:lesson.captionsRevision});
+      await save(teacher,'overlap',{teacherOnly:true,captionsRevision:shared.lesson.captionsRevision});
+      await save(teacher,'public2',{captionsRevision:shared.lesson.captionsRevision});
+      assert.deepEqual(await read(teacher),['public','private','reply','message','delayed','overlap','public2']);
+      for(const page of ['after=0','latest=true','before=99999'])assert.deepEqual(await read(student,page),['public','message','public2']);
+    });
     await db.query('UPDATE ag_rooms SET ended_at=now() WHERE id=$1', [room.id]);
     assert.equal((await req(route + '/lesson', {action: 'start'}, teacher)).status, 409);
   } finally {await new Promise(resolve => server.close(resolve)); await db.close();}
