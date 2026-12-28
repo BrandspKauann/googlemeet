@@ -70,6 +70,7 @@
     "Convidar":"邀请",
     "Tradução e privacidade":"翻译与隐私",
     "Legendas":"字幕",
+    "Ocultar tradução":"隐藏翻译","Mostrar tradução":"显示翻译",
     "Fechar conversa":"关闭对话",
     "Convide seu aluno":"邀请学生加入",
     "Ele pode entrar pelo link, sem criar uma conta.":"学生可通过链接直接加入，无需注册。",

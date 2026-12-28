@@ -128,3 +128,44 @@
   }
   #meeting.material-full #screenStage #activityNav:not([hidden]) button{min-height:27px;padding:3px 8px}
 }
+
+/* Local translation visibility. Give the freed column to the material without cropping it. */
+#meeting .roomhead .room-actions #studentTranslation{
+  background:#fff;color:#4936a2;font-size:14px;gap:7px;padding:0 14px;
+  border:1px solid #e0dcf8;white-space:nowrap
+}
+#meeting .roomhead .room-actions #studentTranslation[aria-expanded=false]{background:#edeaff;color:#4532b4}
+#meeting #studentTranslation svg{width:19px;height:19px}
+#meeting .student-cc-label{display:none}
+@media(min-width:801px) and (min-height:501px){
+  #meeting.material-full[data-role=student] .room .bottom .controls #essentialCC{width:auto;padding-inline:14px}
+  #meeting.material-full[data-role=student] .room .bottom #essentialCC .student-cc-label{display:inline}
+}
+@media(max-width:800px){
+  #meeting .roomhead .room-actions #studentTranslation{padding-inline:10px;font-size:12px;gap:5px}
+}
+@media(max-width:545px){
+  #meeting .roomhead .room-actions #studentTranslation svg{display:none}
+  #meeting[data-role=student] .roomhead .room-title{min-width:0}
+}
+@media(max-width:420px){
+  #meeting[data-role=student] .roomhead .room-title{display:none}
+}
+@media(max-width:350px){
+  #meeting[data-role=student] .roomhead .meeting-time{display:none}
+}
+/* Align the slide controls and zoom on one row when the conversation is tucked away. */
+@media(min-width:1080px){
+  #meeting[data-role=student].presenting.chat-closed:not(.material-full,.filters-open) .room .lesson-workspace #screenStage:has(#activityNav:not([hidden])):not(.screen-annotating){
+    display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);column-gap:8px
+  }
+  #meeting[data-role=student].presenting.chat-closed:not(.material-full,.filters-open) #screenStage:has(#activityNav:not([hidden])):not(.screen-annotating) .screenhead{
+    grid-area:1/2;justify-content:flex-end
+  }
+  #meeting[data-role=student].presenting.chat-closed:not(.material-full,.filters-open) #screenStage:has(#activityNav:not([hidden])):not(.screen-annotating) #screenOwner{display:none}
+  #meeting[data-role=student].presenting.chat-closed:not(.material-full,.filters-open) #screenStage:not(.screen-annotating) #activityNav{
+    grid-area:1/1;flex-wrap:nowrap;min-width:0;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px
+  }
+  #meeting[data-role=student].presenting.chat-closed:not(.material-full,.filters-open) #screenStage:not(.screen-annotating) #activityNav>*{flex:none}
+  #meeting[data-role=student].presenting.chat-closed:not(.material-full,.filters-open) #screenViewport{grid-area:2/1/3/3;height:100%}
+}

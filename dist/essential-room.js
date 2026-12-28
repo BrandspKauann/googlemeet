@@ -172,6 +172,13 @@
   closePanel.addEventListener('click',()=>settings.focus());
   const cc=button('essentialCC','cc','Legendas');
   const chat=button('essentialChat','chat','Conversa');
+  const translation=button('studentTranslation','cc','Mostrar tradução',true);
+  translation.hidden=true;
+  translation.setAttribute('aria-controls','essentialConversation');
+  actions.prepend(translation);
+  const ccLabel=document.createElement('span');
+  ccLabel.className='student-cc-label';cc.append(ccLabel);
+  let lastTranslationState;
   const column=room.querySelector('.caption');
   column.id='essentialConversation';
   chat.setAttribute('aria-controls',column.id);
@@ -193,6 +200,18 @@
     const open=!meeting.classList.contains('chat-closed')&&!meeting.classList.contains('filters-open');
     chat.setAttribute('aria-expanded',String(open));
     chat.setAttribute('aria-pressed',String(open));
+    if(meeting.dataset.role!=='student')return;
+    const visible=open&&!meeting.classList.contains('captions-hidden');
+    if(lastTranslationState===visible)return;
+    lastTranslationState=visible;
+    const label=visible?'Ocultar tradução':'Mostrar tradução';
+    translation.querySelector('span').textContent=label;
+    ccLabel.textContent=label;
+    translation.setAttribute('aria-expanded',String(visible));
+    for(const target of [cc,translation]){
+      target.title=label;target.setAttribute('aria-label',label);
+    }
+    cc.setAttribute('aria-pressed',String(visible));
   }
   function resizeLayout(){if(!meeting.classList.contains('material-full'))setChat(!isCompact()&&!meeting.classList.contains('captions-hidden'))}
   narrow.addEventListener('change',resizeLayout);
@@ -208,7 +227,16 @@
       setChat(true);
     }else setChat(meeting.classList.contains('chat-closed'));
   };
+  // Both controls change only the student's layout. The microphone and shared captions stay live.
+  translation.onclick=()=>cc.click();
   cc.onclick=()=>{
+    if(meeting.dataset.role==='student'){
+      const show=meeting.classList.contains('chat-closed')||meeting.classList.contains('captions-hidden')||meeting.classList.contains('filters-open');
+      if(show)window.beautyCamera?.closePanel();
+      meeting.classList.toggle('captions-hidden',!show);
+      setChat(show);
+      return;
+    }
     if(meeting.classList.contains('material-full')&&meeting.classList.contains('chat-closed')&&!meeting.classList.contains('captions-hidden')){
       setChat(true);return;
     }
@@ -288,6 +316,8 @@
         initialState=next;
         get('selfTile').dataset.role=me.role;
         meeting.dataset.role=me.role;
+        translation.hidden=teacher||!accepted;
+        updateChatState();
         const pending=me.status==='pending',rejected=me.status==='rejected';
         emptyTitle.textContent=teacher?'Convide seu aluno':pending?'Aguardando aprovação':rejected?'Entrada recusada':'Aguardando a professora';
         emptyHint.textContent=teacher?'Ele pode entrar pelo link, sem criar uma conta.':pending?'Você entra assim que a professora aceitar.':rejected?'A professora recusou sua entrada.':'A chamada continuará quando ela voltar.';
