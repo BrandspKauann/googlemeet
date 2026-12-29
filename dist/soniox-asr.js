@@ -87,6 +87,14 @@
   }
   let original='',translated='',turn=1,originalEnded=false,translationEnded=false;
   let start,end,visible=false;
+  let missingSince=null,requestedAt=null,lastSource='',changedAt;
+  // Ask for a boundary once if the source advances without any Chinese.
+  function needsFinalize(now){
+   if(missingSince===null||requestedAt!==null)return false;
+   if(now-changedAt<1600&&now-missingSince<5000)return false;
+   requestedAt=now;
+   return true;
+  }
   function filter(text,translation,final,from,to,language){
    if(pair&&language!=='zh')return {text,translation};
    return activity?cleanMandarin(text,translation,activity.signal(from,to),final):{text,translation};
@@ -95,7 +103,7 @@
    if(!original.trim()||(!force&&(!originalEnded||(expectTranslation&&!translationEnded))))return;
    const result=filter(original.trim(),translated.trim(),true,start,end,spoken);
    if(!result)window.classDiagnostics?.note('asr_dropped');if(result)emit(result.text,{turn,translation:result.translation,...info(spoken)});
-   visible=false;spoken=undefined;turn++;original=translated='';originalEnded=translationEnded=false;start=end=undefined;
+   missingSince=requestedAt=null;lastSource='';visible=false;spoken=undefined;turn++;original=translated='';originalEnded=translationEnded=false;start=end=undefined;
   }
   function push(data){
    let interimOriginal='',interimTranslation='',draftStart,draftEnd,draftLanguage;
@@ -103,6 +111,8 @@
     const isTranslation=t.translation_status==='translation';
     if(t.text==='<end>'||t.text==='<fin>'){if(t.is_final){if(isTranslation)translationEnded=true;else originalEnded=true;}continue;}
     if(typeof t.text!=='string'||/^<[^>]+>$/.test(t.text))continue;
+    // Avoid attaching the next sentence's translation to an untranslated endpoint.
+    if(translationConfig?.target_language==='zh'&&originalEnded&&original&&!translated&&!isTranslation&&t.is_final&&t.text.trim())flush(true);
     // A bilingual room can switch languages during a turn. Route by the
     // language of each token, keeping the first spoken language as source.
     let secondary=isTranslation;
@@ -124,6 +134,11 @@
     }
    }
    const text=(original+interimOriginal).trim(),translation=(translated+interimTranslation).trim();
+   if(translationConfig?.target_language==='zh'&&text&&!translation&&!data.finished){
+    const now=Date.now();
+    missingSince??=now;
+    if(lastSource!==text){lastSource=text;changedAt=now}
+   }else if(text||translation){missingSince=requestedAt=null;lastSource='';}
    const draft=text&&filter(text,translation,false,start??draftStart,draftEnd??end,spoken||draftLanguage);
    if(draft){preview({...draft,turn,...info(spoken||draftLanguage)});visible=true;}
    else if(visible&&activity){preview({text:'',translation:'',turn});visible=false;}
@@ -131,7 +146,7 @@
    if(originalEnded&&translated&&!interimTranslation)translationEnded=true;
    flush(!!data.finished);if((original.length+translated.length)>12000)throw Error('Trecho de fala muito longo. Desligue o microfone para salvar.');
   }
-  return {push,flush:()=>flush(true)};
+  return {push,needsFinalize,flush:()=>flush(true)};
  }
  let active,generation=0,run=0,desired,retryTimer,lastFailure=null,preparedContext,captureInfo={};
  const timeoutReason=message=>/first audio/i.test(message||'')?'primeiro áudio não recebido':/input too slow/i.test(message||'')?'envio de áudio atrasado':/idle|no message/i.test(message||'')?'conexão sem mensagens':/decode/i.test(message||'')?'tempo excedido na decodificação':'prazo excedido no serviço de voz';
@@ -143,7 +158,7 @@
   const ws=new WebSocket(credential.url,['soniox-api-key',credential.apiKey]);let context,source,capture,mute,stopping=false,closed=false,stopPromise,resolveFinished,rejectFinished,tail=[],tailSize=0,heartbeat,lastAudio=Date.now(),resume;const finish=new Promise((resolve,reject)=>{resolveFinished=resolve;rejectFinished=reject});finish.catch(()=>{});let writes=Promise.resolve();
   captureInfo={vad:gate?"webrtc":"unavailable",inputSamples:0,audioFrames:0,audioBytes:0,receivedMessages:0,originalTokens:0,translatedTokens:0,contextState:'preparing'};
   const activity=credential.config.translation?.type==='two_way'||(c.language||credential.config.language_hints?.[0])==='zh'?mandarinActivity():null;
-  const collect=accumulator((text,meta)=>{writes=writes.then(()=>c.text(text,{...meta,turn:sessionRun+'.'+meta.turn,target:meta.target||credential.target}));writes.catch(()=>{});},data=>c.preview({...data,turn:sessionRun+'.'+data.turn,target:data.target||credential.target}),!!credential.config.translation,activity,credential.config.translation);
+  const collect=accumulator((text,meta)=>{writes=writes.catch(()=>{}).then(()=>c.text(text,{...meta,turn:sessionRun+'.'+meta.turn,target:meta.target||credential.target}));writes.catch(()=>{});},data=>c.preview({...data,turn:sessionRun+'.'+data.turn,target:data.target||credential.target}),!!credential.config.translation,activity,credential.config.translation);
   function release(){if(closed)return;closed=true;gate?.close();clearInterval(heartbeat);if(resume){window.removeEventListener?.('online',resume);document.removeEventListener?.('visibilitychange',resume);}if(context)context.onstatechange=null;if(capture)capture.port.onmessage=null;source?.disconnect();capture?.disconnect();mute?.disconnect();context?.close().catch(()=>{});ws.close();tail=[];tailSize=0;}
   function failed(error,retryable=true){if(closed)return;window.classDiagnostics?.fault(/saldo/.test(error.message)?'asr_balance':/request_timeout|prazo excedido/.test(error.message)?'asr_timeout':/conexão/i.test(error.message)?'asr_network':'asr_error');lastFailure={at:Date.now(),message:error.message,lastAudioAgeMs:Date.now()-lastAudio,bufferedBytes:ws.bufferedAmount||0};c.status(error.message+' O áudio da chamada continua ligado.');c.reconnect?.(true,{retryable:retryable&&!stopping});collect.flush();Promise.resolve(c.gap(error.message)).catch(()=>{});rejectFinished(error);release();}
   const socketReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{reject(Error('A Soniox não respondeu.'));release();},12000);ws.onopen=()=>{clearTimeout(timer);ws.send(JSON.stringify(credential.config));resolve()};ws.onerror=()=>{clearTimeout(timer);const e=Error('Conexão com a Soniox interrompida.');reject(e);failed(e)};});
@@ -154,6 +169,7 @@
    const input=window.asrUtils.resample(samples,context.sampleRate);
    captureInfo.inputSamples+=input.length;
    const speech=gate?gate.push(input,finish):input;
+   if(!finish&&collect.needsFinalize(Date.now()))ws.send(JSON.stringify({type:'finalize'}));
    if(!speech.length)return;
    const bytes=pcm(speech);ws.send(bytes);captureInfo.audioFrames++;captureInfo.audioBytes+=bytes.byteLength;}
   const connection=active={abort(){rejectFinished(Error('Reconhecimento cancelado.'));release();if(active===connection)active=null;},stop(){if(stopPromise)return stopPromise;stopPromise=(async()=>{stopping=true;if(capture)capture.port.onmessage=null;try{if(!closed){sendTail(true);ws.send('');let timer;try{await Promise.race([finish,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('A Soniox não confirmou a última fala.')),15000)})]);}finally{clearTimeout(timer)}}await writes;}catch(error){collect.flush();await writes;throw error;}finally{release();if(active===connection)active=null}})();return stopPromise;}};

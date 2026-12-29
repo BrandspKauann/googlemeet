@@ -72,3 +72,16 @@ test('English teacher speaking Mandarin shares the same two lines with the stude
   assert.equal(seen[0].spokenLanguage,'zh');assert.equal(seen[0].text,'可以了吗？');assert.equal(seen[0].translated,'Is it ready?');api.close();
  }
 });
+
+test('Chinese preview survives empty revisions only for the same student, source and turn',()=>{
+ const {manager,student,shown}=setup();
+ const initial={kind:'draft',turnId:'t',revision:1,text:'Bom dia',translated:'早上好',language:'pt',target:'zh'};
+ manager.receive(student,initial);
+ manager.receive(student,{...initial,revision:2,translated:''});
+ assert.equal(shown.at(-1).translated,'早上好');
+ assert.equal(manager.exactPreview(student.id,'t','pt','Bom dia'),'早上好');
+ for(const args of [['other','t','pt','Bom dia'],[student.id,'u','pt','Bom dia'],[student.id,'t','pt','Boa noite']])assert.equal(manager.exactPreview(...args),undefined);
+ manager.receive(student,{...initial,revision:3,text:'Boa noite',translated:''});
+ assert.equal(shown.at(-1).translated,'');
+ manager.close();
+});

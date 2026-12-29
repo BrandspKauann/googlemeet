@@ -34,7 +34,7 @@ export function createSonioxRelay({getKey=()=>process.env.SONIOX_API_KEY,fetcher
   return {apiKey:data.api_key,expiresAt:data.expires_at,url:'wss://stt-rt.soniox.com/transcribe-websocket',target:target||member.language,
    config:{model:'stt-rt-v6',audio_format:'pcm_s16le',sample_rate:16000,num_channels:1,
     language_hints:pair?[sourceCode,targetCode]:[sourceCode],
-    ...(pair?{enable_language_identification:true,language_hints_strict:true}:{}),
+    ...(pair?{enable_language_identification:true,language_hints_strict:true}:sourceCode==='pt'&&targetCode==='zh'?{language_hints_strict:true}:{}),
     enable_endpoint_detection:true,max_endpoint_delay_ms:1000,...(translation?{translation}:{})}};
  }
  return {configured,session,usage};

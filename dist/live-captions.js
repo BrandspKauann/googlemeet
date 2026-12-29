@@ -13,6 +13,12 @@
    if(closed||done.has(member.id+':'+packet.turnId))return;
    const previous=drafts.get(member.id);if(packet.revision<(latest.get(member.id)||0)&&previous?.turnId!==packet.turnId)return;latest.set(member.id,Math.max(latest.get(member.id)||0,packet.revision));
    if(previous&&previous.turnId===packet.turnId&&previous.revision>packet.revision){if(packet.translated&&packet.revision>(previous.translationRevision||0)){previous.translated=packet.translated;previous.translationSource=packet.text;previous.translationRevision=packet.revision;render(member,previous);}return;}
+   // An empty incremental update must not erase a matching translated preview.
+   // Never carry a translation to revised words, another speaker or a new turn.
+   if(packet.translated===''&&previous?.turnId===packet.turnId&&previous.translated&&
+      previous.translationSource===packet.text&&previous.spokenLanguage===packet.spokenLanguage){
+    packet={...packet,translated:previous.translated};
+   }
    clearTimer(previous?.timer);const inherited=previous?.turnId===packet.turnId?{translated:previous.translated,translationSource:previous.translationSource,translationRevision:previous.translationRevision}:{};const draft={...inherited,...packet,...(packet.translated!==undefined?{translationSource:packet.text,translationRevision:packet.revision}:{}),member,timer:setTimer(()=>{if(drafts.get(member.id)===draft){drafts.delete(member.id);restore(member);}},20000)};drafts.set(member.id,draft);render(member,draft);
   }
   let revision=0;
@@ -51,6 +57,11 @@
    if(p.kind==='final-wait'){expect(p.language,p.target,p.text);return;}
    if(p.kind==='draft')show(member,p);else if(p.kind==='final-translation')restore(member,p.turnId);
   }
+  function exactPreview(memberId,turnId,source,text){
+   const draft=drafts.get(memberId);
+   if(turnId&&draft?.turnId===turnId&&draft.translationSource===text&&
+     (draft.spokenLanguage||draft.language)===source)return draft.translated;
+  }
   function confirmed(memberId,turnId){if(turnId){done.add(memberId+':'+turnId);while(done.size>256)done.delete(done.values().next().value);}const d=drafts.get(memberId);if(d&&(!turnId||d.turnId===turnId)){clearTimer(d.timer);drafts.delete(memberId);}}
   function resetPeer(memberId){const d=drafts.get(memberId);if(d){clearTimer(d.timer);drafts.delete(memberId);}latest.delete(memberId);}
   function close(){closed=true;pending=null;for(const d of drafts.values())clearTimer(d.timer);drafts.clear();for(const e of cache.values()){clearTimer(e.timer);e.reject?.(Error('Aula encerrada.'));}cache.clear();done.clear();sealed.clear();latest.clear();}
@@ -59,7 +70,7 @@
    const me=self(),draft=drafts.get(me.id);
    if(draft){supplied('','',draft.turnId);confirmed(me.id,draft.turnId);}
   }
-  return {discardOwnDraft,preview,supplied,seal,settled,final,receive,confirmed,resetPeer,cachedTranslate,has:role=>[...drafts.values()].some(d=>d.member.role===role),close};
+  return {exactPreview,discardOwnDraft,preview,supplied,seal,settled,final,receive,confirmed,resetPeer,cachedTranslate,has:role=>[...drafts.values()].some(d=>d.member.role===role),close};
  }
  window.liveCaptionFactory={create};
 })();

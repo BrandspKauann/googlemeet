@@ -144,3 +144,38 @@ test('teacher and student can speak either language, including a late translatio
   assert.equal(events.length,2);
  }
 });
+
+test('Portuguese microphone sends a single finalization request for stalled Chinese captions',async()=>{
+ const relay=createSonioxRelay({getKey:()=> 'test-key',fetcher:async()=>Response.json({api_key:'temp'})});
+ const s=harness(true);
+ s.config.session=()=>relay.session({id:'s',language:'pt',role:'student'},{id:'r',teacher_language:'zh',student_language:'pt'});
+ await s.api.start({},s.config);
+ const ws=s.sockets[0],config=JSON.parse(ws.sent[0]);
+ assert.equal(config.language_hints_strict,true);
+ assert.deepEqual(config.language_hints,['pt']);
+ assert.equal(config.translation.target_language,'zh');
+ const audio=()=>s.nodes[0].port.onmessage({data:new Float32Array(1600)});
+ const requests=()=>ws.sent.filter(item=>typeof item==='string'&&JSON.parse(item).type==='finalize').length;
+ ws.message({tokens:[token('Bom dia'),token('<end>')]});
+ await s.advance(1500);audio();assert.equal(requests(),0);
+ await s.advance(150);audio();assert.equal(requests(),1);
+ await s.advance(2000);audio();assert.equal(requests(),1);
+ ws.message({tokens:[token('早上好',true,'translation'),token('<fin>',true,'translation')]});
+ await tick();assert.equal(s.texts.length,1);
+ assert.equal(s.texts[0].m.translation,'早上好');
+ await s.advance(2000);audio();assert.equal(requests(),1);
+ s.api.abort();
+});
+test('missing Chinese on one endpoint cannot take the following sentence translation',()=>{
+ const s=harness(),a=s.api.accumulator((text,m)=>s.texts.push({text,...m}),()=>{},true,null,{type:'one_way',target_language:'zh'});
+ a.push({tokens:[token('Primeira'),token('<end>')]});
+ a.push({tokens:[token('Segunda'),token('第二',true,'translation'),token('<end>')]});
+ assert.deepEqual(s.texts.map(t=>[t.text,t.translation]),[['Primeira',''],['Segunda','第二']]);
+});
+test('one failed write cannot block later bilingual results',async()=>{
+ const s=harness(true);let n=0;
+ s.config.text=async()=>{if(++n===1)throw Error('test')};
+ await s.api.start({},s.config);
+ for(const [a,b] of [['早上好','Bom dia'],['晚安','Boa noite']])s.sockets[0].message({tokens:[token(a),token(b,true,'translation'),token('<end>')]});
+ await tick();assert.equal(n,2);s.api.abort();
+});

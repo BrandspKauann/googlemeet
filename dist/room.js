@@ -538,7 +538,23 @@ function updateRemoteTranslationStatus(){
 async function getTranslator(source,target,allowCreate=false){
  if(window.languageRouting.providerLanguage(source)===window.languageRouting.providerLanguage(target))return {translate:async text=>text};if(state.lesson?.captionsEnabled===false)throw Error('Transcrição e tradução desligadas pela professora.');
  const key=(profile?.remoteTranslation?'server:':'browser:')+source+':'+target;if(translators.has(key))return translators.get(key);
- if(profile?.speechProvider==='soniox')return {translate:async()=>{throw Error('Este trecho ainda não tem tradução da Soniox. O original foi preservado.');}};
+ if(profile?.speechProvider==='soniox'){
+  // Only reuse a model already installed on this device. No audio or text upload.
+  if(source==='pt'&&target==='zh'&&window.Translator?.availability){
+   return {async translate(text){
+    const options={sourceLanguage:source,targetLanguage:target};
+    const signal=AbortSignal.timeout(3500);
+    if(await Translator.availability(options)!=='available')throw Error('Tradução indisponível · original preservado');
+    const local=await Translator.create({...options,signal});
+    try{
+     const result=(await local.translate(text,{signal})).trim();
+     if(!result||result===text)throw Error('Tradução indisponível · original preservado');
+     return result;
+    }finally{local.destroy?.()}
+   }};
+  }
+  throw Error('Este trecho ainda não tem tradução da Soniox. O original foi preservado.');
+ }
  if(profile?.remoteTranslation){
   const tr={async translate(text){return liveCaptions.cachedTranslate(source,target,text,async()=>{const parts=[];let rest=text;const limit=(source==='zh'||target==='zh')?160:2000;while(rest.length>limit){const head=rest.slice(0,limit);let cut=Math.max(head.lastIndexOf('。')+1,head.lastIndexOf('!')+1,head.lastIndexOf('?')+1,head.lastIndexOf('. ')+1,head.lastIndexOf(' '));if(cut<limit/2)cut=limit;parts.push(rest.slice(0,cut));rest=rest.slice(cut);}if(rest)parts.push(rest);const outputs=[];for(const part of parts){const result=await api('translate',{text:part,source,target});if(typeof result.text!=='string'||!result.text.trim())throw new Error('O servidor não retornou a tradução. O original continua salvo.');outputs.push(result.text);}return outputs.join(target==='zh'?'':' ');});}};
   translators.set(key,tr);return tr;
@@ -550,7 +566,9 @@ async function getTranslator(source,target,allowCreate=false){
  translators.set(key,tr);return tr;
 }
 $('prepareTranslate').onclick=()=>busy($('prepareTranslate'),async()=>{if(profile?.remoteTranslation){$('translationStatus').textContent='Retomando traduções…';for(const r of records.values())queueTranslation(r);await translationQueue;updateRemoteTranslationStatus();return;}const sources=new Set([state.you.language,state.teacherLanguage||'pt',state.studentLanguage||'en',...state.members.filter(m=>m.status==='accepted').map(m=>m.language),...[...records.values()].map(r=>r.data.language)]);$('translationStatus').textContent='Preparando idiomas…';let failures=[];for(const source of sources){try{await getTranslator(source,translationTarget(source),true)}catch(e){failures.push(e.message)}}$('quickTranslate').hidden=!failures.length;$('translationStatus').textContent=failures.join(' ')||'Tradução pronta. As falas serão traduzidas para '+names[viewLang]+'.';for(const r of records.values())queueTranslation(r);await translationQueue;});
-function addRecord(data){if(!studentCanRead(data)||records.has(data.id))return;if(!data.pending&&data.clientId){const pending=records.get('pending:'+data.clientId);if(pending){pending.node.parentElement.remove();records.delete('pending:'+data.clientId)}}if(data.pending&&[...records.values()].some(r=>r.data.clientId===data.clientId&&r.data.memberId===data.memberId))return;const row=document.createElement('div');row.className='entry'+(data.kind==='gap'?' gap':'');const meta=document.createElement('div');meta.className='meta';meta.textContent=data.name+' · '+new Date(data.at).toLocaleTimeString('pt-BR')+' · '+names[data.language]+(data.kind==='typed'?' · texto digitado':data.kind==='gap'?' · interrupção':'');if(data.pending)meta.textContent+=' · salvamento pendente';const original=document.createElement('p');original.textContent=data.text;window.chineseScript?.bind(original,data.text,data.language);const translated=document.createElement('small');translated.className='translated';row.append(meta,original,translated);if(data.rawText&&data.rawText!==data.text){const raw=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Ver texto reconhecido sem ajuste';const rawText=document.createElement('small');rawText.textContent=data.rawText;raw.append(summary,rawText);row.append(raw);}const next=[...records.values()].sort((a,b)=>compareRecords(a.data,b.data)).find(r=>compareRecords(r.data,data)>0);if(next)$('transcript').insertBefore(row,next.node.parentElement);else $('transcript').append(row);const record={data,node:translated,translations:Object.fromEntries(Object.entries(data.translations||{}).filter(([lang,text])=>names[lang]&&typeof text==='string'&&text.length<=8000))};records.set(data.id,record);if(latestRecord(recordRole(record))===record)liveCaptions.confirmed(data.memberId,data.liveTurnId);queueTranslation(record);$('transcript').scrollTop=$('transcript').scrollHeight;}
+function addRecord(data){let previousPreview;if(!studentCanRead(data)||records.has(data.id))return;if(!data.pending&&data.clientId){const pending=records.get('pending:'+data.clientId);if(pending){if(pending.data.memberId===data.memberId&&pending.data.text===data.text&&pending.data.liveTurnId===data.liveTurnId)previousPreview=pending.previewZh;pending.node.parentElement.remove();records.delete('pending:'+data.clientId)}}if(data.pending&&[...records.values()].some(r=>r.data.clientId===data.clientId&&r.data.memberId===data.memberId))return;const row=document.createElement('div');row.className='entry'+(data.kind==='gap'?' gap':'');const meta=document.createElement('div');meta.className='meta';meta.textContent=data.name+' · '+new Date(data.at).toLocaleTimeString('pt-BR')+' · '+names[data.language]+(data.kind==='typed'?' · texto digitado':data.kind==='gap'?' · interrupção':'');if(data.pending)meta.textContent+=' · salvamento pendente';const original=document.createElement('p');original.textContent=data.text;window.chineseScript?.bind(original,data.text,data.language);const translated=document.createElement('small');translated.className='translated';row.append(meta,original,translated);if(data.rawText&&data.rawText!==data.text){const raw=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Ver texto reconhecido sem ajuste';const rawText=document.createElement('small');rawText.textContent=data.rawText;raw.append(summary,rawText);row.append(raw);}const next=[...records.values()].sort((a,b)=>compareRecords(a.data,b.data)).find(r=>compareRecords(r.data,data)>0);if(next)$('transcript').insertBefore(row,next.node.parentElement);else $('transcript').append(row);const record={data,node:translated,translations:Object.fromEntries(Object.entries(data.translations||{}).filter(([lang,text])=>names[lang]&&typeof text==='string'&&text.length<=8000))};if(data.kind==='speech'&&data.language==='pt'&&translationTarget('pt')==='zh'&&!record.translations.zh){
+  record.previewZh=liveCaptions.exactPreview(data.memberId,data.liveTurnId,'pt',data.text)||data.clientId&&previousPreview;
+ }records.set(data.id,record);if(latestRecord(recordRole(record))===record)liveCaptions.confirmed(data.memberId,data.liveTurnId);queueTranslation(record);$('transcript').scrollTop=$('transcript').scrollHeight;}
 function captionLines(source,text,translated,matchedText){
  const target=translationTarget(source);
  const reverse=source!==viewLang&&!!translated;
@@ -581,6 +599,11 @@ function queueTranslation(record){
   }
  };
  if(record.data.kind==='typed'&&profile?.speechProvider==='soniox'&&!record.translations[target]){record.node.textContent='Mensagem digitada · original preservado';show(null,'Mensagem digitada · original preservado');return Promise.resolve();}
+ if(record.previewZh&&target==='zh'&&!record.translations.zh){
+  record.node.textContent='Prévia simultânea · pode mudar';
+  show(record.previewZh,'Prévia simultânea · pode mudar');
+  return Promise.resolve();
+ }
  show(record.translations[target]||null,record.data.kind==='gap'?'Interrupção na transcrição':source===target?'Fala original':'Traduzindo…');
  const task=(translationLanes.get(role)||Promise.resolve()).then(async()=>{
   try{let result=record.translations[target];if(!result){const tr=await getTranslator(source,target);result=await tr.translate(record.data.text);record.translations[target]=result}
