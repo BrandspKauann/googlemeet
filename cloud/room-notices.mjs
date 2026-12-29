@@ -22,3 +22,13 @@ export function notices(env=process.env){
   }
  };
 }
+
+// Same origin in production. Only the opaque room channel enters PostgreSQL notifications.
+export function hostedNotices(query,key=process.env.ROOM_PUSH_SECRET){
+ if(!key||key.length<32)return null;
+ const channel=id=>sign(key,'room:'+id);
+ return {
+  client:id=>({url:'/api/updates',ticket:ticket(key,channel(id),'watch',90)}),
+  wake:id=>query("SELECT pg_notify('ag_room_updates',$1)",[channel(id)])
+ };
+}

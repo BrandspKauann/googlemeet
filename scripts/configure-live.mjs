@@ -32,7 +32,7 @@ execFileSync(process.execPath,['--env-file='+file,'scripts/check-realtime.mjs'],
 if(process.argv.includes('--vercel')){
  if(JSON.parse(fs.readFileSync('.vercel/project.json','utf8')).projectName!=='googlemeet')throw Error('Confira o projeto conectado.');
  const cli=process.env.VERCEL_CLI||'.vercel-tools-tmp/node_modules/vercel/dist/vc.js';
- for(const [name,value] of [['ROOM_PUSH_SECRET',env.ROOM_PUSH_SECRET],['ROOM_PUSH_URL',url]]){
+ for(const [name,value] of [['ROOM_PUSH_SECRET',env.ROOM_PUSH_SECRET]]){
   const res=spawnSync(process.execPath,[cli,'env','add',name,'--environment','production','--yes','--force',name.endsWith('SECRET')?'--sensitive':'--no-sensitive'],{input:value,stdio:['pipe','inherit','inherit']});
   if(res.status!==0)throw Error('Falha ao configurar '+name);
  }

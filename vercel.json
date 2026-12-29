@@ -3,13 +3,14 @@
   "outputDirectory": "dist",
   "buildCommand": "npm run build",
   "functions": {
+    "api/updates.mjs": { "maxDuration": 800 },
     "api/index.mjs": {
       "maxDuration": 30
     }
   },
   "rewrites": [
     {
-      "source": "/api/:path*",
+      "source": "/api/:path((?!updates$).*)",
       "destination": "/api/index?route=:path*"
     }
   ],
