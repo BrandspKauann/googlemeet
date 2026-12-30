@@ -21,7 +21,7 @@ await deck.close();
 
 O canvas permanece em 1280 × 720 e centraliza o conteúdo mantendo a proporção, sem recortar slides 4:3 ou páginas verticais. `onPage` só é emitido depois que uma página atual foi desenhada. Importações ou renderizações superadas por outra operação não alteram a página. Fechar cancela a renderização e libera o documento PDF e referências ao arquivo.
 
-Limites: 35 MB no total, até 100 imagens ou 200 páginas; PPTX limitado a 4.000 entradas e 160 MB descompactados, com limites menores para XML. Arquivos PPT legados, macros, SVG independente, PDFs protegidos por senha e conteúdos inválidos não são aceitos. Imagens importadas ficam limitadas a 32 megapixels. O SVG gerado pelo PPTX é sanitizado e decodificado como imagem isolada; nunca é injetado como HTML. Links externos e recursos remotos são descartados.
+Limites: 200 MB no total, até 100 imagens ou 200 páginas; PPTX limitado a 4.000 entradas e 320 MB descompactados, com limites menores para XML. Arquivos PPT legados, macros, SVG independente, PDFs protegidos por senha e conteúdos inválidos não são aceitos. Imagens importadas ficam limitadas a 32 megapixels. O SVG gerado pelo PPTX é sanitizado e decodificado como imagem isolada; nunca é injetado como HTML. Links externos e recursos remotos são descartados.
 
 ## Fidelidade e controles
 

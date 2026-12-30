@@ -348,3 +348,10 @@ body.in-meeting dialog button.primary{background:var(--accent);border-color:var(
   #meeting .roomhead .room-actions button,#meeting .roomhead .invite-details>summary{height:35px}
   #meeting .video-zoom{top:8px;right:8px}
 }
+
+#meeting #tiles .tile .call-retry:not([hidden]){
+  position:absolute;z-index:8;left:50%;top:46%;transform:translate(-50%,-50%);
+  max-width:94%;padding:8px 12px;border:1px solid #fff;border-radius:18px;
+  background:#5143cb;color:white;text-align:center;font-size:13px;line-height:1.25;
+}
+#meeting #tiles .tile .call-retry:not([hidden])+.call-retry:not([hidden]){top:75%}

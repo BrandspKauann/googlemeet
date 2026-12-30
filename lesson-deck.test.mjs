@@ -15,8 +15,13 @@ test('presentation import validates local files, total bytes and formats before 
   assert.throws(() => deck.inspect(file('aula.ppt')), /PPT antigos/);
   assert.throws(() => deck.inspect(file('aula.svg')), /Use PPTX/);
   assert.throws(() => deck.inspect([file('a.pdf'), file('b.pdf')]), /vários arquivos/);
-  assert.throws(() => deck.inspect(file('large.pdf', 36 * 1024 * 1024)), /35 MB/);
-  assert.throws(() => deck.inspect([file('a.png', 20 * 1024 * 1024), file('b.png', 20 * 1024 * 1024)]), /35 MB/);
+  const mb = 1024 * 1024;
+  for (const type of ['pdf','pptx']) {
+    assert.equal(deck.inspect(file('large.'+type, 200 * mb)).format,type);
+    assert.throws(() => deck.inspect(file('large.'+type, 200 * mb + 1)), /200 MB/);
+  }
+  assert.equal(deck.inspect([file('a.png', 20 * mb),file('b.png', 20 * mb)]).format,'image');
+  assert.throws(() => deck.inspect([file('a.png', 101 * mb), file('b.png', 100 * mb)]), /200 MB/);
   assert.throws(() => deck.inspect(Array.from({length: 101}, () => file('a.png'))), /100 imagens/);
 });
 

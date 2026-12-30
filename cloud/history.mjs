@@ -1,7 +1,7 @@
 import {supportedLanguage} from './languages.mjs';
 
 // Only these codes and numeric measurements can enter the shared diagnostic log.
-const allowed=new Set(('join leave mic_on mic_off mic_error asr_start asr_ready asr_error asr_timeout asr_network asr_balance asr_retry asr_unavailable asr_dropped vad_unavailable audio no_audio no_tokens speech missing_translation preview_in preview_pair preview_error displayed displayed_single save_failed saved network_down network_up rtc_failed rtc_connected camera_error camera_busy camera_permission screen_requested screen_waiting screen_received screen_sending screen_declined screen_selected screen_timeout screen_stopped blur_start blur_ready blur_error blur_fallback share_error client_error').split(' '));
+const allowed=new Set(('join leave mic_on mic_off mic_error asr_start asr_ready asr_error asr_timeout asr_network asr_balance asr_retry asr_unavailable asr_dropped vad_unavailable audio no_audio no_tokens speech missing_translation preview_in preview_pair preview_error displayed displayed_single save_failed saved network_down network_up rtc_failed rtc_connected rtc_restart rtc_relay audio_playing audio_blocked deck_loaded deck_failed deck_limit camera_error camera_busy camera_permission screen_requested screen_waiting screen_received screen_sending screen_declined screen_selected screen_timeout screen_stopped blur_start blur_ready blur_error blur_fallback share_error client_error').split(' '));
 const metrics=['inputMs','sentMs','responses','tokens','translations','count','seq','delayMs','http'];
 export async function writeDiagnostics(query,room,member,b,fail){
  if(room.ended_at&&Date.now()-new Date(room.ended_at).getTime()>300000)fail(409,'Aula encerrada.');

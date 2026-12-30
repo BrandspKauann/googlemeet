@@ -1,10 +1,10 @@
 (() => {
   'use strict';
-  const MAX_FILE_BYTES = 35 * 1024 * 1024, MAX_FILES = 100, MAX_PAGES = 200;
+  const MAX_FILE_BYTES = 200 * 1024 * 1024, MAX_FILES = 100, MAX_PAGES = 200;
   const PPTX_WARNING = 'PPTX em modo estático: animações, vídeos e alguns elementos podem diferir. Para preservar o visual, use PDF.';
-  const LIMITS = Object.freeze({maxEntries: 4000, maxTotalUncompressedBytes: 160 * 1024 * 1024, maxXmlPartBytes: 8 * 1024 * 1024, maxTotalXmlBytes: 32 * 1024 * 1024});
+  const LIMITS = Object.freeze({maxEntries: 4000, maxTotalUncompressedBytes: 320 * 1024 * 1024, maxXmlPartBytes: 8 * 1024 * 1024, maxTotalXmlBytes: 32 * 1024 * 1024});
   let runtime;
-  const loadRuntime = () => runtime ||= import('/lesson-runtime/v1/runtime.js?links=2').catch(error => { runtime = null; throw error; });
+  const loadRuntime = () => runtime ||= import('/lesson-runtime/v1/runtime.js?range=3').catch(error => { runtime = null; throw error; });
   const imageTypes = new Set(['png', 'jpg', 'jpeg', 'webp']);
   const extension = file => String(file?.name || '').split('.').pop().toLowerCase();
   function inspect(input) {
@@ -14,7 +14,7 @@
     for (const file of files) {
       if (!file || typeof file.arrayBuffer !== 'function' || !Number.isFinite(file.size) || file.size <= 0) throw Error('Selecione um arquivo válido.');
       total += file.size;
-      if (file.size > MAX_FILE_BYTES || total > MAX_FILE_BYTES) throw Error('A apresentação deve ter no máximo 35 MB.');
+      if (file.size > MAX_FILE_BYTES || total > MAX_FILE_BYTES) throw Error('A apresentação deve ter no máximo 200 MB no total.');
     }
     const type = extension(files[0]);
     if (files.length > 1 && files.some(file => !imageTypes.has(extension(file)))) throw Error('Para selecionar vários arquivos, use apenas imagens PNG, JPG ou WebP.');
@@ -173,11 +173,14 @@
         if (format === 'image') candidate.images = files.slice();
         else {
           const module = await loadRuntime();
-          const bytes = new Uint8Array(await files[0].arrayBuffer());
           if (version !== generation) return false;
-          if (format === 'pptx') {candidate.pptx = await module.openPptx(bytes, LIMITS); candidate.count = candidate.pptx.count;}
-          else {
-            const task = module.openPdf(bytes); pdfLoading = task;
+          if (format === 'pptx') {
+            const bytes = new Uint8Array(await files[0].arrayBuffer());
+            if (version !== generation) return false;
+            candidate.pptx = await module.openPptx(bytes, LIMITS);
+            candidate.count = candidate.pptx.count;
+          } else {
+            const task = module.openPdf(files[0]); pdfLoading = task;
             task.onPassword = () => {task.destroy();};
             candidate.pdf = await task.promise;
             if (pdfLoading === task) pdfLoading = null;

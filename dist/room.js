@@ -276,10 +276,10 @@ function renderState(){
  const online=state.members.filter(m=>m.online&&m.status==='accepted');$('count').textContent=online.length+(online.length===1?' pessoa':' pessoas');$('emptyRoom').hidden=online.some(m=>m.id!==me.id);$('selfTile').hidden=me.status==='rejected';
  for(const id of ['mic','share','sendMessage','prepareTranslate'])$(id).disabled=!approved||state.ended||state.ending||(id==='mic'&&!!micOperation);
  $('leave').disabled=state.ended;
- for(const [id,p]of peers){if(!online.some(m=>m.id===id&&m.generation===p.member.generation)){p.pc.close();p.tile.remove();p.soundRetry.remove();peers.delete(id)}}
+ for(const [id,p]of peers){if(!online.some(m=>m.id===id&&m.generation===p.member.generation)){p.recovery?.close();p.pc.close();p.tile.remove();p.soundRetry.remove();peers.delete(id)}}
  if(approved&&!state.ended)for(const m of online.filter(m=>m.id!==me.id)){
-  if(!peers.has(m.id)&&me.id<m.id){const p=createPeer(m,true);p.ready=offer(p,m.id).catch(e=>{$('mediaStatus').textContent=e.message;p.pc.close();p.tile.remove();p.soundRetry.remove();if(peers.get(m.id)===p)peers.delete(m.id)})}
-  const p=peers.get(m.id);if(p){p.member=m;p.video.hidden=!m.media?.camera;p.avatar.hidden=!!m.media?.camera;if(!m.media?.camera)p.retry.hidden=true;else if(p.video.paused)p.playCamera();}
+  if(!peers.has(m.id)&&me.id<m.id){const p=createPeer(m,true);p.ready=offer(p,m.id).catch(e=>{$('mediaStatus').textContent=e.message;p.recovery?.close();p.pc.close();p.tile.remove();p.soundRetry.remove();if(peers.get(m.id)===p)peers.delete(m.id)})}
+  const p=peers.get(m.id);if(p){p.member=m;if(m.media?.microphone&&p.audio.paused)p.recovery?.play();p.video.hidden=!m.media?.camera;p.avatar.hidden=!!m.media?.camera;if(!m.media?.camera)p.retry.hidden=true;else if(p.video.paused)p.playCamera();}
  }
  for(const t of state.transcripts||[])addRecord(t);
  if(me.status==='rejected'){cleanup();$('mediaStatus').textContent='A professora recusou sua entrada.'}
@@ -295,12 +295,29 @@ function createPeer(member,initiator){
  pc.ondatachannel=e=>receiveLiveChannel(p,e.channel);if(initiator)receiveLiveChannel(p,pc.createDataChannel('aula-live-v1'));
  if(initiator){for(const kind of ['audio','video','video','audio'])pc.addTransceiver(kind,{direction:'sendrecv'});}
  pc.onicecandidate=e=>{if(e.candidate)api('signal',{to:member.id,type:'ice',payload:e.candidate.toJSON()}).catch(()=>{})};
- pc.ontrack=e=>{const index=pc.getTransceivers().indexOf(e.transceiver);const s=new MediaStream([e.track]);if(index===0){audio.srcObject=s;audio.play().catch(()=>toast('Clique na sala para permitir o áudio do aluno.'))}else if(index===1){video.srcObject=s;e.track.addEventListener('unmute',()=>{playCamera();syncLesson();});playCamera();syncLesson()}else if(index===3){screenAudio.srcObject=s;screenAudio.muted=screenChoice!==shareId(p.member);e.track.addEventListener('unmute',playScreenAudio);playScreenAudio()}else if(index===2){
+ pc.ontrack=e=>{const index=pc.getTransceivers().indexOf(e.transceiver);const s=new MediaStream([e.track]);if(index===0){audio.srcObject=s;e.track.addEventListener('unmute',p.recovery.play);p.recovery.play()}else if(index===1){video.srcObject=s;e.track.addEventListener('unmute',()=>{playCamera();syncLesson();});playCamera();syncLesson()}else if(index===3){screenAudio.srcObject=s;screenAudio.muted=screenChoice!==shareId(p.member);e.track.addEventListener('unmute',playScreenAudio);playScreenAudio()}else if(index===2){
    p.screen=s;
    const received=()=>{if(peers.get(p.member.id)!==p||finished)return;syncLesson();if($('screenVideo').srcObject===s)$('screenVideo').play().catch(()=>{});};
    e.track.addEventListener('unmute',received);received();
   }};
- pc.onconnectionstatechange=()=>{if(['failed','connected'].includes(pc.connectionState))window.classDiagnostics?.note('rtc_'+pc.connectionState);tile.classList.toggle('connected',pc.connectionState==='connected');info.textContent=pc.connectionState==='connected'?'Conectado':pc.connectionState==='failed'?'Falha de conexão':pc.connectionState==='disconnected'?'Reconectando…':'Conectando…';if(pc.connectionState==='failed')$('mediaStatus').textContent='Falha na chamada com '+member.name+'. Redes externas podem exigir servidor TURN.'};return p;
+ p.recovery=window.callRecovery.attach({
+  pc,tile,info,audio,initiator,playCamera,
+  valid:()=>!finished&&!closing&&peers.get(member.id)===p,
+  announce:(message,last)=>{if(!last||$('mediaStatus').textContent===last)$('mediaStatus').textContent=message;},
+  restart:async()=>{
+   if(!initiator)return api('signal',{to:member.id,type:'restart',payload:{}});
+   if(pc.signalingState!=='stable')return;
+   if(profile?.managedTurn&&!managedIce.length){renewIce=0;await prepareIce(state);}
+   if(pc.signalingState!=='stable'||peers.get(member.id)!==p)return;
+   pc.setConfiguration({...pc.getConfiguration(),iceServers:[...state.iceServers,...managedIce]});
+   try{await offer(p,member.id,true)}
+   catch(error){
+    if(pc.signalingState==='have-local-offer')await pc.setLocalDescription({type:'rollback'}).catch(()=>{});
+    throw error;
+   }
+  }
+ });
+ return p;
 }
 function bindTracks(p){
  // Read current tracks when the preceding switch finishes, never replay stale media.
@@ -336,12 +353,17 @@ async function updateTracks(){
  mediaQueue=mediaQueue.catch(()=>{}).then(announce);
  return mediaQueue;
 }
-async function offer(p,to){await bindTracks(p);await p.pc.setLocalDescription(await p.pc.createOffer());await api('signal',{to,type:'offer',payload:p.pc.localDescription.toJSON()})}
-async function signal(data){let p=peers.get(data.from);const member=state.members.find(m=>m.id===data.from);if(!member||data.toGeneration!==state.you.generation||data.fromGeneration!==member.generation)return;if(!p)p=createPeer(member,false);
- if(data.type==='ice'){if(p.pc.remoteDescription)await p.pc.addIceCandidate(data.payload);else p.candidates.push(data.payload);return}
+async function offer(p,to,restart=false){await bindTracks(p);await p.pc.setLocalDescription(await p.pc.createOffer(restart?{iceRestart:true}:undefined));await api('signal',{to,type:'offer',payload:p.pc.localDescription.toJSON()})}
+async function signal(data){let p=peers.get(data.from);const member=state.members.find(m=>m.id===data.from);if(!member||data.toGeneration!==state.you.generation||data.fromGeneration!==member.generation)return;if(data.type==='restart'){p?.recovery.request();return}
+ if(!p)p=createPeer(member,false);
+ if(data.type==='ice'){const desc=p.pc.remoteDescription,ufrag=data.payload.usernameFragment;
+  if(desc&&(!ufrag||desc.sdp.includes('a=ice-ufrag:'+ufrag)))await p.pc.addIceCandidate(data.payload);
+  else if(p.candidates.length<100)p.candidates.push(data.payload);return}
  if(data.type==='offer'){await p.pc.setRemoteDescription(data.payload);await bindTracks(p);await p.pc.setLocalDescription(await p.pc.createAnswer());await api('signal',{to:data.from,type:'answer',payload:p.pc.localDescription.toJSON()})}
  else {if(p.pc.signalingState!=='have-local-offer')return;await p.pc.setRemoteDescription(data.payload);}
- for(const c of p.candidates.splice(0))await p.pc.addIceCandidate(c);
+ for(const c of p.candidates.splice(0)){
+  if(!c.usernameFragment||p.pc.remoteDescription.sdp.includes('a=ice-ufrag:'+c.usernameFragment))await p.pc.addIceCandidate(c).catch(()=>{});
+ }
 }
 let pollFailure=false;
 // WebSockets carry invalidations only. The authenticated HTTP snapshot is authoritative.
@@ -617,12 +639,12 @@ async function exportTranscript(){
  if(chatOnly())return;
  $('exportStatus').textContent='Organizando a transcrição…';await window.chineseScript?.ready();const displayChinese=(text,language)=>window.chineseScript?.format(text,language)||text;try{const fresh=await api('state');if(fresh.you.role==='student'&&fresh.lesson?.captionsAudience==='teacher')return;if(fresh.incremental){fresh.transcripts=[];let after='0',more=true;while(more){const page=await api('transcripts?after='+after);fresh.transcripts.push(...page.records);for(const t of page.records)addRecord(t);after=page.cursor;more=page.more;}}else for(const t of fresh.transcripts)addRecord(t);await translationQueue;let missing=0;const lines=[fresh.title,'Início: '+fresh.startedAt,'Transcrição automática — pode conter erros ou omissões.','Versões: '+names[state.teacherLanguage]+' ⇄ '+names[state.studentLanguage],''];for(const t of fresh.transcripts){const r=records.get(t.id);const target=translationTarget(t.language),translated=r?.translations[target];lines.push(`[${new Date(t.at).toLocaleTimeString('pt-BR')}] ${t.name} (${names[t.language]})${t.kind==='gap'?' — INTERRUPÇÃO':t.kind==='typed'?' — TEXTO DIGITADO':''}`,displayChinese(t.text,t.language));if(t.rawText&&t.rawText!==t.text)lines.push('Reconhecimento bruto: '+t.rawText);if(t.punctuation==='unavailable')lines.push('[Pontuação automática indisponível neste trecho]');if(t.language!==target){lines.push(names[target]+': '+(translated?displayChinese(translated,target):'[Tradução indisponível: original preservado]'));if(!translated)missing++}lines.push('')}if(pendingWrites.size){lines.push('Falas locais ainda não sincronizadas:');for(const b of pendingWrites.values()){if(!studentCanRead(b))continue;const local=b.payload?await window.roomSecurity.response({payload:b.payload,memberId:state.you.id,clientId:b.clientId}):b;lines.push(local.text)}}if(chatOnly())return;downloadText(lines.join('\n'),'aula-global-transcricao.txt');$('exportStatus').textContent=missing?`Arquivo baixado. ${missing} trecho(s) ainda sem tradução. ${profile?.remoteTranslation?'Tente traduzir novamente e baixe o arquivo.':'Prepare os idiomas e baixe novamente.'}`:'Transcrição baixada com sucesso.';}catch(e){$('exportStatus').textContent=e.message;if(!chatOnly()&&records.size)downloadText('Transcrição parcial — somente os trechos disponíveis neste navegador.\n\n'+[...records.values()].map(r=>r.data.name+': '+r.data.text+'\n'+(r.translations[translationTarget(r.data.language)]||'[sem tradução]')).join('\n\n'),'aula-global-transcricao-local.txt');}}
 $('download').onclick=()=>{$('endTitle').textContent=finished?'Reunião encerrada':'Transcrição até agora';$('endDialog').showModal()};$('finalDownload').onclick=()=>busy($('finalDownload'),exportTranscript);$('closeEnd').onclick=()=>$('endDialog').close();$('returnHome').onclick=()=>location.assign('/');
-function cleanup(){closeNotices();pauseHint.hidden=pauseButton.hidden=true;clearTimeout(screenTimer);askScreen.close();shareNotice.hidden=true;window.classDiagnostics?.stop();window.essentialRoom?.close();cameraHealthStop?.();cameraHealthStop=null;cancelRecognitionStart();clearInterval(deckFrameTimer);clearTimeout(lessonResyncTimer);window.classActivities?.destroy();window.lessonPresenter?.destroy();cameraGeneration++;liveCaptions.close();$('retryCaptions').hidden=true;speechGrouper.abort();window.deviceASR?.abort();window.paraformerASR?.abort();window.speechEngine?.abort();window.captionUI?.closeFloating();window.lessonCompanion?.close();window.lessonVoice?.close();window.lessonClock?.destroy();window.meetingDevices?.close();window.backgroundBlur?.detach();window.beautyCamera?.close();for(const s of [cameraStream,rawCameraStream,audioStream,screenStream])s?.getTracks().forEach(t=>t.stop());cameraStream=rawCameraStream=audioStream=screenStream=null;for(const p of peers.values()){p.pc.close();p.soundRetry.remove();}$('selfVideo').srcObject=null;$('selfVideo').hidden=true;$('selfPlaceholder').hidden=false;$('screenStage').hidden=true;}
+function cleanup(){closeNotices();pauseHint.hidden=pauseButton.hidden=true;clearTimeout(screenTimer);askScreen.close();shareNotice.hidden=true;window.classDiagnostics?.stop();window.essentialRoom?.close();cameraHealthStop?.();cameraHealthStop=null;cancelRecognitionStart();clearInterval(deckFrameTimer);clearTimeout(lessonResyncTimer);window.classActivities?.destroy();window.lessonPresenter?.destroy();cameraGeneration++;liveCaptions.close();$('retryCaptions').hidden=true;speechGrouper.abort();window.deviceASR?.abort();window.paraformerASR?.abort();window.speechEngine?.abort();window.captionUI?.closeFloating();window.lessonCompanion?.close();window.lessonVoice?.close();window.lessonClock?.destroy();window.meetingDevices?.close();window.backgroundBlur?.detach();window.beautyCamera?.close();for(const s of [cameraStream,rawCameraStream,audioStream,screenStream])s?.getTracks().forEach(t=>t.stop());cameraStream=rawCameraStream=audioStream=screenStream=null;for(const p of peers.values()){p.recovery?.close();p.pc.close();p.soundRetry.remove();}$('selfVideo').srcObject=null;$('selfVideo').hidden=true;$('selfPlaceholder').hidden=false;$('screenStage').hidden=true;}
 function finish(){finished=true;$('returnHome').hidden=false;clearTimeout(pollTimer);cleanup();$('roomStatus').textContent=state.ended?'Reunião encerrada':'Você saiu da reunião';$('transcriptStatus').textContent='FINALIZADA';for(const id of ['camera','mic','share','leave','sendMessage'])$(id).disabled=true;$('endTitle').textContent=state.ended?'Reunião encerrada':'Você saiu da reunião';if(state.you.role==='teacher'&&state.ended&&new URLSearchParams(location.search).get('review')!=='1'){location.replace('/');return;}$('endDialog').showModal();$('prepareTranslate').disabled=false;}
 function confirmEnd(){return new Promise(resolve=>{const dialog=$('confirmEnd');dialog.showModal();const answer=value=>{dialog.close();resolve(value)};$('confirmEndYes').onclick=()=>answer(true);$('confirmEndNo').onclick=()=>answer(false);dialog.oncancel=()=>resolve(false)})}
 $('leave').onclick=()=>busy($('leave'),async()=>{if(state.you.role==='teacher'&&!await confirmEnd())return;closing=true;await stopMic();for(const [key,b]of pendingWrites)await sendRecord(b,key);if(pendingWrites.size){closing=false;throw new Error('Há falas que ainda não foram salvas. Aguarde a conexão ou baixe a transcrição antes de encerrar.')}try{if(state.you.role==='teacher')state=await api('end',{});else await api('leave',{});if(!state.incremental&&!finished)finish();else if(state.incremental&&state.ended&&!finished)finish();else if(state.incremental&&state.you.role!=='teacher'&&!finished)finish();}catch(e){closing=false;throw e}});
 
-document.addEventListener('click',()=>{for(const p of peers.values()){p.audio.play().catch(()=>{});p.playScreenAudio();}});
+document.addEventListener('click',()=>{for(const p of peers.values()){p.recovery?.play();p.playScreenAudio();}});
 window.addEventListener('pagehide',()=>{cleanup();if(token&&!finished)fetch(`/api/rooms/${roomId}/leave`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:'{}',keepalive:true}).catch(()=>{})});
 init();
 

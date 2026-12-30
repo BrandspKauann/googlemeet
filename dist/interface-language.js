@@ -189,6 +189,7 @@
     'Letra':'字号','Tamanho das legendas':'字幕字号','Normal':'标准','Grande':'大','Maior':'更大','Original':'原文','Mais texto':'更多文字','Menos texto':'收起文字','Legenda flutuante':'悬浮字幕','Fechar flutuante':'关闭悬浮字幕',
     'PROFESSORA':'老师','Aluno':'学生','ALUNO':'学生','Aguardando a professora…':'等待老师发言…','Aguardando o aluno…':'等待学生发言…','A fala dela fica aqui.':'老师的发言显示在这里。','A resposta dele fica aqui.':'学生的回答显示在这里。',
     'Sala conectada':'课堂已连接','Aguardando aprovação':'等待批准','Entrada recusada':'加入申请被拒绝','Aceitar':'允许加入','Recusar':'拒绝','Salvando os últimos trechos…':'正在保存最后的发言…',
+    'Reconectar chamada':'重新连接通话','Ativar som da chamada':'开启通话声音','A apresentação deve ter no máximo 200 MB no total.':'课件总大小不能超过 200 MB。',
     'Conectado':'已连接','Falha de conexão':'连接失败','Reconectando…':'正在重新连接…','Mostrar câmera':'显示摄像头','Clique para mostrar a câmera':'点击显示摄像头','Conexão interrompida':'连接已中断',
     'Sua conversa e o histórico da aula':'您的对话与课堂记录','Idiomas definidos por você':'您设置的语言','Falas enviadas com confirmação do servidor.':'发言已发送并由服务器确认。',
     'Carregar falas anteriores':'加载更早的发言','Ver texto reconhecido sem ajuste':'查看未经调整的识别文字','Tradução pendente — original preservado.':'翻译待完成，原文已保留。','Tradução pendente · ative a tradução':'翻译待完成 · 请启用翻译',
