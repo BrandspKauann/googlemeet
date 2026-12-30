@@ -6,7 +6,8 @@
 #activityPanel :is(h2,h3){font-size:18px;line-height:1.35;margin:6px 0}
 #activityPanel h2{font-size:25px}
 #activityPanel small{color:#655e80;font-size:14px;line-height:1.45}
-#activityPanel [role=alert]:empty{display:none}
+#activityPanel [role=alert]:empty,#activityPanel #videoImportStatus:empty{display:none}
+#meeting #activityPanel :is(#presentVideo,#presentSlides):disabled{cursor:progress;opacity:.65}
 #activityPanel [role=alert]{color:#9c274c}
 #activityPanel :is(input,select,textarea,button),#meeting #activityNav :is(button,select){min-width:0;width:100%;max-width:100%;box-sizing:border-box;padding:11px 14px;border-radius:14px;border:1px solid #ddd9ef;font:inherit;color:inherit;background:#fff}
 #activityPanel textarea{resize:vertical}

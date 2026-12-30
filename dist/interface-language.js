@@ -33,6 +33,7 @@
     "Refazer":"重做",
     "Refazer última anotação":"重做上一条标注",
     "Opções de compartilhamento":"屏幕共享设置",
+    "Priorizar vídeo fluido":"优先保证视频流畅",
     "Cor das anotações":"标注颜色",
     "Espessura da caneta":"画笔粗细",
     "Desfazer":"撤销",

@@ -53,7 +53,7 @@ function network() {
     const h = surface();
     let controller;
     h.window.lessonDeck = {create(options) { return controller = {index: 0, async load() { options.onPage({index: 0, count: 2}); return true; }, async next() { this.index++; options.onPage({index: this.index, count: 2}); }, async previous() { this.index--; options.onPage({index: this.index, count: 2}); }, close() {}}; }};
-    const context = {document: h.document, window: h.window, crypto: {randomUUID}, ResizeObserver: class {observe() {} disconnect() {}}, setTimeout, clearTimeout, console};
+    const context = {document: h.document, window: h.window, crypto: {randomUUID}, ResizeObserver: class {observe() {} disconnect() {}}, setTimeout, clearTimeout, AbortController, console};
     vm.createContext(context); vm.runInContext(fs.readFileSync('dist/lesson-annotations.js', 'utf8'), context); vm.runInContext(fs.readFileSync('dist/lesson-presenter.js', 'utf8'), context);
     h.api = h.window.lessonPresenter; h.member = member; h.sent = [];
     h.state = {you: member, teacher, teacherPresenting: true, ended: false, localScreen: member.role === 'teacher' ? localScreen : null, camera: null};
@@ -71,6 +71,24 @@ function network() {
   function close() { for (const client of clients.values()) client.api.destroy(); queue.length = 0; }
   return {client, pump, close, sent, queue, teacher, members};
 }
+
+test('a rejected standalone video leaves the teacher presentation live and students cannot start a video', async () => {
+  const n = network(), t = n.client(), s = n.client('student1');
+  try {
+    t.state.presenter = t.member;
+    t.ids.get('lessonFile').files = [{}];
+    await t.ids.get('lessonFile').onchange();
+    const previous = t.state.localScreen;
+    const deck = t.api.deck();
+    assert.ok(deck);
+    t.window.lessonDeck.prepareVideo = async()=>{throw Error('unsupported video');};
+    await assert.rejects(t.api.presentVideo({}),/unsupported video/);
+    assert.equal(t.state.localScreen,previous);
+    assert.deepEqual(t.api.deck(),deck);
+    assert.equal(t.ids.get('lessonImport').disabled,false);
+    assert.equal(await s.api.presentVideo({}),false);
+  } finally {n.close();}
+});
 
 test('teacher and student shares keep cameras outside the zoomable screen, even with a legacy state packet', () => {
   const n = network(), t = n.client(), s = n.client('student1');

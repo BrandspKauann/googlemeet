@@ -191,6 +191,15 @@ window.supportTroubleshooting = [
     description: ['Não encontro a janela, falta o som do vídeo ou a tela do aluno não aparece.', '找不到窗口、视频没有声音或看不到学生共享的屏幕。'],
     articles: [
       {
+        title: ['O vídeo trava ao compartilhar a tela', '共享屏幕时视频卡顿'],
+        steps: [
+          ['Se o vídeo está no computador da professora, use **Materiais** e **Apresentar vídeo**. Aguarde o carregamento antes de reproduzir.', '如果视频保存在老师的电脑上，请在**教学材料**中点击**播放视频**，等加载完成后再播放。'],
+          ['Para vídeos da internet, compartilhe a aba do vídeo com **Compartilhar áudio**. Se o próprio vídeo travar nessa aba, reduza a resolução no site de origem.', '播放在线视频时，请共享视频所在的标签页并勾选**共享音频**。如果原视频也卡顿，请在原网站降低视频清晰度。'],
+          ['Quem está compartilhando pode abrir **•••** acima da tela e conferir se **Priorizar vídeo fluido** está marcado. Desmarque para dar preferência à nitidez de textos.', '共享者可以点击画面上方的 **•••**，确认已勾选**优先保证视频流畅**。阅读文字时可取消勾选，优先保证文字清晰。']
+        ],
+        keywords: 'travamento vídeo lento qualidade fps taxa quadros tela aba janela cortes engasga 卡顿 清晰度 视频 流畅'
+      },
+      {
         title: ['A janela do PowerPoint ou WPS não aparece', '共享列表里找不到 PowerPoint 或 WPS 窗口'],
         steps: [
           ['Abra o arquivo no PowerPoint ou WPS e deixe a janela visível. Se quiser mostrar o modo de apresentação, inicie a apresentação primeiro.', '在 PowerPoint 或 WPS 中打开文件，保持窗口可见。如果要共享放映画面，请先开始放映。'],

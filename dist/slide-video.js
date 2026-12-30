@@ -1,4 +1,4 @@
-// The slide stays on the normal screen track. Only embedded movie bytes go to
+// The background stays on the normal screen track. Video files go separately to
 // accepted viewers, over a separate reliable WebRTC data channel. Each tab
 // decodes its own temporary Blob, so playback is independent of screen FPS.
 (() => {
@@ -12,7 +12,7 @@
  $('lessonContent').prepend(layer);
  const peers=new Map(),cache=new Map();
  const maxBytes=200*1024*1024, maxClips=16;
- let room,key='',page=-1,visit='',teacher=false,plan=null,media=[],players=[],heartbeat,closed=false;
+ let room,key='',page=-1,visit='',teacher=false,standalone=false,plan=null,media=[],players=[],heartbeat,closed=false;
  let pageBirth=0,lastPing=0,skew=0,delay=Infinity;
  const current=p=>!closed&&peers.get(p.id)===p&&p.valid();
  const contact=()=>peers.get(room?.teacher?.id);
@@ -79,8 +79,11 @@
  function reportProblem(s){
   if(s.disposed)return;
   s.failed=true;
+  if(s.play)s.play.hidden=true;
   if(s.video)s.video.hidden=true;
-  s.note.textContent=tr('Use um vídeo MP4 (H.264/AAC) incorporado ao PPTX.','请在 PPTX 中嵌入 MP4 视频（H.264/AAC）。');
+  s.note.textContent=standalone
+   ?tr('Não foi possível reproduzir o vídeo. Verifique a conexão e tente novamente com um MP4 (H.264/AAC).','无法播放视频。请检查网络连接，并使用 MP4（H.264/AAC）重试。')
+   :tr('Use um vídeo MP4 (H.264/AAC) incorporado ao PPTX.','请在 PPTX 中嵌入 MP4 视频（H.264/AAC）。');
   s.note.hidden=false;s.sound.hidden=true;feedback();
  }
  function broadcast(s,target){
@@ -123,8 +126,9 @@
   const v=s.video=make('video','slide-movie');
   v.playsInline=true;v.preload='auto';v.controls=teacher;
   v.disableRemotePlayback=true;v.disablePictureInPicture=true;
+  window.meetingDevices?.applyOutput(v).catch(()=>{});
   v.setAttribute('controlslist','nodownload noremoteplayback noplaybackrate nofullscreen');
-  v.setAttribute('aria-label',tr('Vídeo do slide','幻灯片视频'));
+  v.setAttribute('aria-label',standalone?tr('Vídeo da aula','课堂视频'):tr('Vídeo do slide','幻灯片视频'));
   if(!teacher)v.tabIndex=-1;
   v.onloadedmetadata=()=>{
    if(s.disposed)return;
@@ -132,12 +136,25 @@
   };
   v.oncanplay=()=>{
    if(s.ready||s.disposed||s.failed)return;
+   if(s.play&&v.paused&&v.currentTime===0)s.play.hidden=false;
    s.ready=true;s.note.hidden=true;feedback();align(s);
   };
   v.onerror=()=>reportProblem(s);
   if(teacher){
+   if(standalone){
+    const play=s.play=make('button','slide-movie-start');
+    play.type='button';play.hidden=true;
+    play.setAttribute('aria-label',tr('Reproduzir vídeo para a turma','为全班播放视频'));
+    play.title=play.getAttribute('aria-label');
+    play.onclick=()=>v.play().catch(err=>{
+     if(!s.disposed&&err.name!=='AbortError')reportProblem(s);
+    });
+    v.addEventListener('ended',()=>{if(!s.disposed)play.hidden=false;});
+    s.box.append(play);
+   }
    v.onplay=()=>{
     if(s.disposed)return;
+    if(s.play)s.play.hidden=true;
     for(const other of players)if(other!==s&&other.video&&!other.video.paused)other.video.pause();
     s.stalled=false;broadcast(s);
    };
@@ -331,7 +348,7 @@
   if(key===id&&page===index&&generation===visit)return; // Granting control does not disturb playback.
   resetPage(!!id&&key===id);
   if(key!==id){cache.clear();delay=Infinity;skew=0;}
-  teacher=room.you.role==='teacher';key=id;page=index;visit=generation;
+  teacher=room.you.role==='teacher';standalone=d?.standalone===true;key=id;page=index;visit=generation;
   if(!key)return;
   pageBirth=performance.now();
   if(teacher){

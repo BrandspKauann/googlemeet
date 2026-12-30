@@ -1,5 +1,7 @@
 # Som no compartilhamento de tela
 
+A captura de aba, janela e monitor solicita 30 fps e até 1080p como resolução preferida. A opção **Priorizar vídeo fluido** fica ativa por padrão e sinaliza ao codificador que pode reduzir a resolução para manter o movimento. Ao desmarcar em **•••**, o apresentador prioriza a nitidez. Esses ajustes só afetam a trilha de tela. A qualidade efetiva depende do navegador, do conteúdo, da conexão e do dispositivo. Para um arquivo local, a professora pode usar **Materiais → Apresentar vídeo** e aguardar a transferência antes de iniciar a reprodução.
+
 Professora e aluno podem enviar o áudio que o navegador fornecer no compartilhamento. Ao selecionar a fonte, é necessário habilitar **Compartilhar áudio**. Para um PowerPoint no computador, selecione a tela inteira com áudio do sistema quando essa opção estiver disponível. Uma janela isolada não garante captura de som em todos os navegadores/sistemas.
 
 O site solicita `audio`, `systemAudio: include` e `windowAudio: system`. Esses parâmetros oferecem opções ao usuário; não concedem permissões nem garantem disponibilidade. `selfBrowserSurface: exclude` evita sugerir a própria aba da chamada; `restrictOwnAudio: true` solicita a exclusão do áudio produzido pela chamada quando suportado, reduzindo recaptura. A prévia local permanece sem reprodução de áudio para evitar duplicação. Microfone e compartilhamento usam trilhas independentes, sem filtros de supressão de ruído na trilha de mídia compartilhada.

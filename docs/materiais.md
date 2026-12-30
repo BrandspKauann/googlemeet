@@ -2,6 +2,10 @@
 
 ## Para a professora
 
+**Vídeo avulso** — Em **Materiais → Apresentar vídeo**, escolha um arquivo MP4, M4V ou WebM de até 200 MB. O navegador verifica se consegue abrir o vídeo antes de trocar o material atual. Aguarde **Vídeo pronto para todos** e use o player para reproduzir, pausar ou avançar para toda a turma. Cada aluno recebe uma cópia temporária do vídeo por WebRTC. Se precisar, o aluno pode clicar em **Ativar som do vídeo**. Para encerrar, clique em **Parar apresentação**.
+
+**Compartilhamento ao vivo** — Ao compartilhar uma aba, janela ou tela, o site solicita 30 quadros por segundo e prioriza o movimento. A taxa real depende da fonte, do aparelho e da conexão. Quem apresenta pode desmarcar **Priorizar vídeo fluido** no menu **•••** para favorecer a leitura de detalhes. Para compartilhar som, habilite o áudio no seletor do navegador.
+
 Abra **Materiais** (livro no celular) na sala. Para uma atividade com slides, escolha **Apresentar PowerPoint ou WPS** e selecione o PPTX. Também aceita PDF e imagens. Se já estiver compartilhando a tela, clique em **Abrir slides interativos** para substituí-la pelo arquivo. Não é preciso instalar programas em nenhum dos computadores. Use o botão de parar apresentação para encerrar. O PPTX fica no navegador da professora. Os participantes recebem a imagem do slide e os vídeos incorporados compatíveis por WebRTC.
 
 - Para exibir um vídeo, insira-o no PPTX como mídia incorporada. Prefira MP4 com vídeo H.264 e áudio AAC a 30 fps. A sala também reconhece M4V e WebM se o navegador aceitar o formato. Não há conversão no servidor.
@@ -29,6 +33,10 @@ Em **Configurações**, use **Pausar minha tradução** para interromper o recon
 O cantonês usa o reconhecimento de chinês da Soniox. O texto pode sair em chinês padrão. Não há conversão garantida entre mandarim e cantonês coloquial.
 
 ## 教师操作
+
+在**教学材料 → 播放视频**中选择不超过 200 MB 的 MP4、M4V 或 WebM 文件。浏览器会先检查文件能否播放，再替换当前材料。等到显示**视频已就绪**后，老师可以播放、暂停或拖动进度条，学生端会同步播放。学生收到的是临时副本。如果听不到声音，学生可点击**开启视频声音**。
+
+共享浏览器标签页、窗口或整个屏幕时，系统默认请求每秒 30 帧。实际帧率取决于视频源、设备和网络。共享者可在画面上方的 **•••** 菜单中取消勾选**优先保证视频流畅**，以便看清文字。如果需要声音，请在浏览器的共享窗口中勾选共享音频。
 
 在课堂中点击“教学材料”（手机上为书本图标）。点击“演示 PowerPoint 或 WPS 文件”打开 PPTX、PDF 或图片。已共享屏幕时可点击“打开互动幻灯片”切换，无需安装程序，选择“移交控制权”并指定一位学生。师生都可以翻页或点击已识别的幻灯片跳转按钮。点击“收回控制权”即可结束。绘画时请先关闭画笔再点击按钮。WPS 文件请先另存为 PPTX。本模式不播放动画、宏和单独的音频。若需播放视频，请将 MP4（H.264/AAC）嵌入 PPTX。系统将当前页及下一页的内嵌视频直接传给参与者。等到视频就绪后，由老师控制播放、暂停和进度。学生如听不到声音，可点击“开启视频声音”。翻页时播放停止。
 

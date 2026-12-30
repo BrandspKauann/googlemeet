@@ -26,6 +26,9 @@
   const status = message => { el('lessonStatus').textContent = message || ''; };
   const reportError = message => { status(message); if (el('mediaStatus')) el('mediaStatus').textContent = message; };
   const isTeacher = () => current?.you?.role === 'teacher';
+  const tr = (pt, zh) => document.documentElement.lang.startsWith('zh') ? zh : pt;
+  let pendingVideo;
+  function cancelVideo() { pendingVideo?.abort(); }
   const active = () => !!(current?.presenting ?? current?.teacherPresenting) && current.you?.status === 'accepted' && !current.ended && !disposed;
   let remotePresenter = '', drawingOpen = false;
   const canAnnotate = () => active() && (isTeacher() || remoteReady && remoteAllowStudents && !!remoteSession && page === remotePage && (!remotePresenter || remotePresenter === current.presenter?.id));
@@ -82,11 +85,11 @@
   }
   function permissionUI() {
     const teacher = isTeacher(), presenting = active();
-    settings.hidden = !teacher || !presenting || stage.hidden;
+    settings.hidden = (!teacher && !current?.localScreen) || !presenting || stage.hidden;
     if (settings.hidden) settings.open = false;
     el('lessonImport').hidden = !teacher;
     el('lessonStudentNotesLabel').hidden = !teacher; el('lessonStudentNotes').checked = allowStudents;
-    el('lessonSlides').hidden = !teacher || !deckActive; bar.hidden = stage.hidden || !presenting;
+    el('lessonSlides').hidden = !teacher || !deckActive || controller?.format === 'video'; bar.hidden = stage.hidden || !presenting;
     notes.refreshPermission(); notes.toolbar.hidden = !canAnnotate();
     const matches = !remotePresenter || remotePresenter === current?.presenter?.id;
     notes.surface.style.display = presenting && (teacher || remoteSession && matches) ? '' : 'none';
@@ -122,10 +125,17 @@
     if (!teacher && remotePage && page !== remotePage) setPage(remotePage);
     permissionUI(); layout();
   }
-  async function loadFiles(files) {
-    if (loading || !files?.length || !isTeacher() || current.you.status !== 'accepted' || current.ended) return;
-    loading = true; openButton.disabled = true; el('lessonImport').disabled = true; status('Abrindo apresentação no dispositivo…');
+  async function loadFiles(files, standalone = false) {
+    if (disposed || loading || !files?.length || !isTeacher() || current.you.status !== 'accepted' || current.ended) return false;
+    loading = true; openButton.disabled = true; el('lessonImport').disabled = true;
     try {
+      let clip;
+      if (standalone) {
+        pendingVideo = new AbortController();
+        clip = await window.lessonDeck.prepareVideo(files[0], pendingVideo.signal);
+        if (!clip || pendingVideo.signal.aborted || disposed || current.ended || !isTeacher() || current.you.status !== 'accepted') return false;
+        pendingVideo = null;
+      } else status('Abrindo apresentação no dispositivo…');
       controller ??= window.lessonDeck.create({canvas: sourceCanvas, onStatus: message => status(typeof message === 'string' ? message : message?.message), onPage: info => {
         el('lessonPage').textContent = (info.index + 1) + ' / ' + info.count;
         el('lessonPrevious').disabled = info.index === 0; el('lessonNext').disabled = info.index >= info.count - 1;
@@ -135,20 +145,27 @@
       }});
       startingDeck = true;
       if(deckActive)window.classActivities?.pageChanged();
-      if (!await controller.load(files.length === 1 ? files[0] : files)) return;
+      const loaded = standalone ? await controller.loadVideo(clip) : await controller.load(files.length === 1 ? files[0] : files);
+      if (!loaded) return false;
       if(disposed||current.ended||!isTeacher()||current.you.status!=='accepted'){controller.close();return;}
       window.classDiagnostics?.note('deck_loaded');
 
-      try { deckActive = true; await hooks.startDeck(sourceCanvas); }
+      try { deckActive = true; await hooks.startDeck(sourceCanvas, controller.format); }
       finally { startingDeck = false; }
-      el('lessonSlides').hidden = false;window.classActivities?.pageChanged();
-      status('Use as setas para trocar os slides.');
-    } catch (error) { window.classDiagnostics?.note(/200 MB/.test(error.message)?'deck_limit':'deck_failed'); deckActive = false; window.classActivities?.pageChanged(); controller?.close(); reportError(error.message || 'Não foi possível abrir. Tente exportar o PowerPoint como PDF.'); }
-    finally { startingDeck = false; loading = false; openButton.disabled = false; el('lessonImport').disabled = false; el('lessonFile').value = ''; }
+      el('lessonSlides').hidden = standalone;window.classActivities?.pageChanged();
+      status(standalone ? tr('A professora controla a reprodução do vídeo.', '视频由老师控制。') : 'Use as setas para trocar os slides.');
+      return true;
+    } catch (error) {
+      window.classDiagnostics?.note(/200 MB/.test(error.message)?'deck_limit':'deck_failed');
+      if (pendingVideo) throw error; // The previous material is still live.
+      deckActive = false; window.classActivities?.pageChanged(); controller?.close();
+      if (standalone) throw Error(tr('Não foi possível apresentar o vídeo. Tente de novo.', '无法演示视频，请重试。'));
+      reportError(error.message || 'Não foi possível abrir. Tente exportar o PowerPoint como PDF.');
+    } finally { pendingVideo = null; startingDeck = false; loading = false; openButton.disabled = false; el('lessonImport').disabled = false; el('lessonFile').value = ''; }
   }
   openButton.onclick = () => el('lessonFile').click(); el('lessonImport').onclick = openButton.onclick;
   el('lessonFile').onchange = () => loadFiles([...el('lessonFile').files]);
-  const turn = async method => { if (loading || !deckActive || !isTeacher()) return; loading = true; try { await controller[method](); } catch (error) { status(error.message); } finally { loading = false; } };
+  const turn = async method => { if (loading || !deckActive || controller?.format === 'video' || !isTeacher()) return; loading = true; try { await controller[method](); } catch (error) { status(error.message); } finally { loading = false; } };
   el('lessonPrevious').onclick = () => turn('previous'); el('lessonNext').onclick = () => turn('next');
   el('lessonStudentNotes').onchange = () => {
     if (!isTeacher() || !active()) return;
@@ -250,21 +267,22 @@
     catch (error) { taskStatus.textContent = error.message || 'Não foi possível enviar. Seu rascunho foi mantido.'; }
     finally { taskSend.disabled = false; }
   };
-  function stopDeck() { if (!deckActive) return; deckActive = false; window.classActivities?.pageChanged(); controller?.close(); el('lessonSlides').hidden = true; }
+  function stopDeck() { cancelVideo(); if (!deckActive) return; deckActive = false; window.classActivities?.pageChanged(); controller?.close(); el('lessonSlides').hidden = true; }
   const observer = new ResizeObserver(layout); observer.observe(viewport);
   const viewChanged = event => { view = event.detail; layout(); };
   video.addEventListener('loadedmetadata', layout); video.addEventListener('resize', layout); viewport.addEventListener('screenviewchange', viewChanged);
   function destroy() {
-    if (disposed) return; disposed = true; clearTimeout(snapshotTimer); pendingSnapshot = null; notes.destroy(); controller?.close();
+    if (disposed) return; disposed = true; cancelVideo(); clearTimeout(snapshotTimer); pendingSnapshot = null; notes.destroy(); controller?.close();
     if (drawToggle) { drawToggle.hidden = true; drawToggle.onclick = null; document.removeEventListener('pointerdown',dismissOptions); document.removeEventListener('keydown',escape); }
     observer.disconnect(); video.removeEventListener('loadedmetadata', layout); video.removeEventListener('resize', layout); viewport.removeEventListener('screenviewchange', viewChanged);
     proposals.clear(); resyncAt.clear(); taskDraft.value = ''; taskPanel.hidden = true; openButton.disabled = true; bar.hidden = true;
   }
   window.lessonPresenter = {
+    presentVideo(file){return loadFiles([file], true);}, cancelVideo,
     videoPages(){return this.deck() ? controller.videoPages : [];},
-    deck(){return deckActive && !startingDeck && controller && active() && current.presenter?.id===current.you?.id ? {index:controller.index,count:controller.count,links:controller.links} : null;},
+    deck(){return deckActive && !startingDeck && controller && active() && current.presenter?.id===current.you?.id ? {index:controller.index,count:controller.count,links:controller.links,standalone:controller.format==='video'} : null;},
     async navigate(index){
-      if(loading||!isTeacher()||!this.deck()||!Number.isInteger(index)||index<0||index>=controller.count)return false;
+      if(loading||!isTeacher()||!this.deck()||controller.format==='video'||!Number.isInteger(index)||index<0||index>=controller.count)return false;
       loading=true;
       try{return await controller.go(index);}catch(error){reportError(error.message);return false;}finally{loading=false;}
     },

@@ -227,6 +227,17 @@ window.supportFeatures = [
         keywords: 'ppt pptx wps powerpoint parar apresentação parar de compartilhar ppt 停止演示 importar carregar abrir apresentação 演示 课件 上传'
       },
       {
+        title: ['Como apresento um vídeo sem abrir o PowerPoint?', '如何单独播放视频文件？'],
+        steps: [
+          ['Em **Materiais**, clique em **Apresentar vídeo** e escolha um MP4, M4V ou WebM de até 200 MB.', '在**教学材料**里点击**播放视频**，选择不超过 200 MB 的 MP4、M4V 或 WebM 文件。'],
+          ['Aguarde **Vídeo pronto para todos** e clique em reproduzir. Se o som estiver bloqueado, peça ao aluno para tocar em **Ativar som do vídeo**.', '等到显示**视频已就绪**后点击播放。如果没有声音，请学生点击**开启视频声音**。'],
+          ['Use os controles do vídeo para pausar ou mudar de trecho para a turma. Para encerrar, clique em **Parar apresentação**.', '您可以暂停视频或拖动进度条，全班会同步播放。结束时点击**停止演示**。']
+        ],
+        tip: ['Cada aluno recebe uma cópia temporária do vídeo. Prefira MP4 com imagem H.264 e áudio AAC.', '每位学生都会收到视频的临时副本。建议使用 H.264 视频和 AAC 音频的 MP4 文件。'],
+        action: 'materials',
+        keywords: 'filme arquivo avulso mp4 m4v webm vídeo assistir aula enviar upload 播放视频 文件'
+      },
+      {
         title: ['Como toco um vídeo dentro do PowerPoint?', '如何播放幻灯片内的视频？'],
         steps: [
           ['Salve o vídeo dentro do PPTX, de preferência em MP4 com imagem H.264 e áudio AAC. Em **Materiais**, abra apenas o PPTX.', '将视频嵌入 PPTX 文件，建议使用 H.264 视频和 AAC 音频的 MP4。在**教学材料**中只需打开 PPTX 文件。'],

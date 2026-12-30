@@ -7,6 +7,50 @@
   const loadRuntime = () => runtime ||= import('/lesson-runtime/v1/runtime.js?range=4').catch(error => { runtime = null; throw error; });
   const imageTypes = new Set(['png', 'jpg', 'jpeg', 'webp']);
   const extension = file => String(file?.name || '').split('.').pop().toLowerCase();
+  const tr = (pt, zh) => document.documentElement.lang.startsWith('zh') ? zh : pt;
+  // Probe a local file before replacing a running presentation. Never trust a file
+  // chooser's extension or MIME alone. The browser must decode an actual frame.
+  async function prepareVideo(file, signal) {
+    const ext = extension(file);
+    if (!['mp4', 'm4v', 'webm'].includes(ext) || !Number.isSafeInteger(file?.size) || file.size < 12)
+      throw Error(tr('Escolha um vídeo MP4, M4V ou WebM válido.', '请选择有效的 MP4、M4V 或 WebM 视频。'));
+    if (file.size > MAX_FILE_BYTES) throw Error(tr('Escolha um vídeo de até 200 MB.', '请选择不超过 200 MB 的视频。'));
+    const invalid = tr('Não foi possível reproduzir este vídeo. Confira o arquivo ou use MP4 com vídeo H.264 e áudio AAC.', '无法播放此视频。请检查文件，或使用 H.264 视频和 AAC 音频的 MP4 文件。');
+    let bytes;
+    try { bytes = new DataView(await file.slice(0, 4096).arrayBuffer()); }
+    catch { throw Error(tr('Não foi possível ler o vídeo. Salve uma cópia no dispositivo e tente de novo.', '无法读取视频。请将文件保存到本机并重试。')); }
+    if (signal?.aborted) return null;
+    if (bytes.byteLength < 12) throw Error(invalid);
+    if (ext === 'webm') {
+      if (bytes.getUint32(0) !== 0x1a45dfa3) throw Error(invalid);
+      let webm = false;
+      for (let i = 4; i + 7 <= bytes.byteLength; i++) {
+        if (bytes.getUint16(i) === 0x4282 && bytes.getUint8(i+2) === 0x84 && bytes.getUint32(i+3) === 0x7765626d) { webm = true; break; }
+      }
+      if (!webm) throw Error(invalid);
+    } else if (bytes.getUint32(4) !== 0x66747970 || bytes.getUint32(0) < 16 || bytes.getUint32(0) > file.size) throw Error(invalid);
+    const blob = file.slice(0, file.size, ext === 'webm' ? 'video/webm' : 'video/mp4');
+    return new Promise((resolve, reject) => {
+      const probe = document.createElement('video'), url = URL.createObjectURL(blob);
+      const timeout = setTimeout(() => finish(false), 15000);
+      const abort = () => finish(false);
+      function finish(ok) {
+        const {videoWidth:width,videoHeight:height} = probe;
+        clearTimeout(timeout);
+        signal?.removeEventListener('abort', abort);
+        probe.onloadeddata = probe.onerror = null;
+        probe.removeAttribute('src'); probe.load(); URL.revokeObjectURL(url);
+        if (signal?.aborted) resolve(null);
+        else if (ok) resolve({blob,width,height});
+        else reject(Error(invalid));
+      }
+      signal?.addEventListener('abort', abort, {once:true});
+      probe.muted = true; probe.preload = 'auto'; probe.playsInline = true;
+      probe.onloadeddata = () => finish(probe.videoWidth > 0 && probe.videoHeight > 0 && Number.isFinite(probe.duration) && probe.duration > 0);
+      probe.onerror = () => finish(false);
+      probe.src = url;
+    });
+  }
   function inspect(input) {
     const files = Array.isArray(input) ? input : [input];
     if (!files.length || files.length > MAX_FILES) throw Error('Selecione entre 1 e 100 imagens, ou um PDF/PPTX.');
@@ -101,6 +145,7 @@
       if (oldLoading) {try {await oldLoading.destroy();} catch {}}
       await release(old);
       if (version === generation) {
+        if (canvas.width !== 1280 || canvas.height !== 720) { canvas.width = 1280; canvas.height = 720; }
         context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height);
         status('idle', 'Abra um PPTX, PDF ou imagens para apresentar.');
       }
@@ -108,7 +153,7 @@
     const close = () => clear(++generation);
     async function go(index) {
       const state = documentState;
-      if (!state || loading) return false;
+      if (!state || loading || state.format === 'video') return false;
       index = Math.max(0, Math.min(state.count - 1, Math.trunc(Number(index))));
       if (!Number.isFinite(index)) return false;
       requested = index;
@@ -200,16 +245,32 @@
         throw error;
       }
     }
+    async function loadVideo({blob,width,height}) {
+      // Match the placeholder's aspect ratio to the source, including portrait
+      // videos. Each participant's native player decodes the original bytes.
+      const box = width >= height ? fit(width,height) : fit(width,height,720,1280);
+      const version = ++generation;
+      await clear(version);
+      if (version !== generation) return false;
+      canvas.width = Math.max(16,Math.round(box.width/2)*2);
+      canvas.height = Math.max(16,Math.round(box.height/2)*2);
+      context.fillStyle = '#121127'; context.fillRect(0,0,canvas.width,canvas.height);
+      const clip = {id: 'v1', x: 0, y: 0, width: 1, height: 1, blob};
+      documentState = {format: 'video', count: 1, videoPages: [[clip]]};
+      requested = lastPage = 0;
+      onPage({index:0,count:1,format:'video',width,height});
+      return true;
+    }
     return {
-      load, go, close, next: () => go(requested + 1), previous: () => go(requested - 1),
+      load, loadVideo, go, close, next: () => go(requested + 1), previous: () => go(requested - 1),
       get links() {return documentState?.pptx?.actions?.[lastPage] || [];},
-      get videos() {return documentState?.pptx?.videoPages?.[lastPage] || [];},
-      get videoPages() {return documentState?.pptx?.videoPages || [];},
+      get videos() {return this.videoPages[lastPage] || [];},
+      get videoPages() {return documentState?.videoPages || documentState?.pptx?.videoPages || [];},
       get index() {return lastPage;},
       get count() {return documentState?.count || 0;},
       get active() {return !!documentState;},
       get format() {return documentState?.format || null;},
     };
   }
-  window.lessonDeck = Object.freeze({create, inspect, fit, limits: Object.freeze({maxBytes: MAX_FILE_BYTES, maxFiles: MAX_FILES, maxPages: MAX_PAGES})});
+  window.lessonDeck = Object.freeze({create, inspect, prepareVideo, fit, limits: Object.freeze({maxBytes: MAX_FILE_BYTES, maxFiles: MAX_FILES, maxPages: MAX_PAGES})});
 })();

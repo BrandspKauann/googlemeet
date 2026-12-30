@@ -25,7 +25,7 @@ Limites: 200 MB no total, até 100 imagens ou 200 páginas; PPTX limitado a 4.00
 
 ## Fidelidade e controles
 
-PPTX usa [`@office-kit/pptx`](https://github.com/office-kit/pptx) 0.30.0 e [`@office-kit/pptx-preview`](https://github.com/office-kit/pptx/tree/main/packages/preview) 0.23.0, licença MIT. A renderização é estática e experimental: não executa animações, áudio, vídeos, macros nem controles do PowerPoint. SmartArt, formatos de imagem especiais e alguns gráficos podem mostrar marcadores ou diferenças. Um aviso orienta a conferir a prévia e usar PDF para preservar melhor o visual. Fontes não instaladas podem ser substituídas pelo navegador.
+PPTX usa [`@office-kit/pptx`](https://github.com/office-kit/pptx) 0.30.0 e [`@office-kit/pptx-preview`](https://github.com/office-kit/pptx/tree/main/packages/preview) 0.23.0, licença MIT. O fundo do slide é estático. A sala exibe um player nativo sobre os vídeos incorporados compatíveis e reconhece botões de navegação entre slides. Animações, áudio avulso e macros não são executados. SmartArt, formatos de imagem especiais e alguns gráficos podem mostrar marcadores ou diferenças. Um aviso orienta a conferir a prévia e usar PDF para preservar melhor o visual. Fontes não instaladas podem ser substituídas pelo navegador.
 
 PDF usa [`pdfjs-dist`](https://github.com/mozilla/pdf.js) 6.5.438, licença Apache 2.0. A página é renderizada em canvas sem criar links, formulários ou executar scripts do documento. Recursos de CMap/fontes/WASM são servidos pelo próprio site.
 

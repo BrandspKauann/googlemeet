@@ -13,6 +13,7 @@
  const deckBar=make('div');deckBar.id='activityNav';deckBar.hidden=true;
  $('screenStage').querySelector('.screenhead').after(deckBar);
  const slides=window.lessonPresenter;
+ panel.addEventListener('close',()=>slides?.cancelVideo());
  function chooseSlides(){
    if(dead||!teacher()||room.ended||room.you.status!=='accepted'||$('lessonImport').disabled)return;
    panel.close();$('lessonFile').click();
@@ -44,7 +45,28 @@
   show(tr('Materiais da aula','教学材料'));
   const file=btn(tr('Apresentar PowerPoint ou WPS','演示 PowerPoint 或 WPS 文件'),chooseSlides);
   file.id='presentSlides';file.className='activityPrimary';
-  const note=make('small',tr('Abra o PPTX aqui e use “Passar controle” para o aluno clicar nos slides. Os vídeos incorporados são enviados diretamente aos participantes. Também aceita PDF e imagens.','在这里打开 PPTX，点击“移交控制权”让学生操作幻灯片。内嵌视频会直接传给课堂参与者。也支持 PDF 和图片。'));
+  const note=make('small',tr('Use “Passar controle” para o aluno clicar nos slides do PPTX. Também aceita PDF e imagens.','点击“移交控制权”让学生操作 PPTX 幻灯片。也支持 PDF 和图片。'));
+  const movie=make('input');movie.type='file';movie.id='lessonVideoFile';movie.accept='.mp4,.m4v,.webm';movie.hidden=true;
+  const movieButton=btn(tr('Apresentar vídeo','播放视频'),()=>movie.click());
+  movieButton.id='presentVideo';
+  const formats=make('small',tr('MP4, M4V ou WebM · até 200 MB. Os participantes recebem uma cópia temporária dos vídeos, inclusive os do PPTX.','支持 MP4、M4V 或 WebM，最大 200 MB。参与者会收到视频的临时副本，包括 PPTX 中的视频。'));
+  const result=make('small');result.id='videoImportStatus';result.setAttribute('role','status');
+  movie.onchange=async()=>{
+   const video=movie.files[0];movie.value='';
+   if(!video||dead||!teacher()||room.ended||room.you.status!=='accepted')return;
+   if($('lessonImport').disabled){result.textContent=tr('Aguarde o material atual terminar de abrir.','请等当前材料加载完成。');return;}
+   file.disabled=movieButton.disabled=true;
+   result.setAttribute('role','status');
+   result.textContent=tr('Verificando o vídeo…','正在检查视频…');
+   try {
+    const opened=await slides.presentVideo(video);
+    if(opened&&result.isConnected)panel.close();
+    result.textContent=opened?'':tr('Aguarde e tente abrir o vídeo novamente.','请稍后重新打开视频。');
+   } catch(err) {
+    result.setAttribute('role','alert');
+    result.textContent=err.message||tr('Não foi possível abrir o vídeo.','无法打开视频。');
+   } finally {file.disabled=movieButton.disabled=false;}
+  };
   const objective=make('input');objective.placeholder=tr('Objetivo da atividade','练习目标');objective.maxLength=120;objective.value=goal;objective.oninput=()=>goal=objective.value;
   const type=make('select');type.add(new Option(tr('Escolher a resposta','选择答案'),'choice'));type.add(new Option(tr('Escrever a resposta','填写答案'),'write'));type.value=mode;type.onchange=()=>mode=type.value;
   const pairs=make('textarea');pairs.rows=5;pairs.placeholder='你好 = Olá\n谢谢 = Obrigado\n再见 = Até logo';pairs.value=draft;pairs.oninput=()=>draft=pairs.value;
@@ -71,7 +93,7 @@
   });
   generate.className='activityPrimary';
   for(const node of [objective,type,pairs])node.setAttribute('aria-label',node.placeholder||tr('Tipo de exercício','练习类型'));
-  body.append(file,note,make('h3',tr('Criar exercício','创建练习')),objective,type,make('small',tr('Um par por linha · palavra = resposta','每行一组 · 词语 = 答案')),pairs,upload,btn(tr('Importar TXT, TSV, CSV ou exercício JSON','导入 TXT、TSV、CSV 或练习 JSON'),()=>upload.click()),save,error,generate);
+  body.append(file,note,movie,movieButton,formats,result,make('h3',tr('Criar exercício','创建练习')),objective,type,make('small',tr('Um par por linha · palavra = resposta','每行一组 · 词语 = 答案')),pairs,upload,btn(tr('Importar TXT, TSV, CSV ou exercício JSON','导入 TXT、TSV、CSV 或练习 JSON'),()=>upload.click()),save,error,generate);
  }
  function next(){
   const [prompt,answer]=game.rows[game.index];
@@ -153,7 +175,7 @@
   });
  }
  function publishDeck(to){
-  send({op:'deck',page:page?{id:page.id,visit:page.visit,index:page.index,count:page.count,by:grant||'',key:page.key,buttons:grant&&(!to||grant===to)?slideButtons(page.links):[]}:null},to);
+  send({op:'deck',page:page?{id:page.id,visit:page.visit,index:page.index,count:page.count,standalone:!!page.standalone,by:grant||'',key:page.key,buttons:grant&&(!to||grant===to)?slideButtons(page.links):[]}:null},to);
  }
  function ownDeck(){
   return room.presenter?.id===room.you.id&&room.presenter.media?.shareKey?slides.deck():null;
@@ -161,7 +183,7 @@
  function pageChanged(){
   if(!room||!teacher()||dead)return;
   const deck=ownDeck();
-  if(!deck||page?.key!==room.presenter?.media?.shareKey)grant=null;
+  if(!deck||deck.standalone||page?.key!==room.presenter?.media?.shareKey)grant=null;
   received=0;
   const visit=deck&&page?.index===deck.index&&page.key===room.presenter.media?.shareKey?page.visit:crypto.randomUUID();
   page=deck?{...deck,id:crypto.randomUUID(),visit,key:room.presenter.media?.shareKey||''}:null;
@@ -183,6 +205,11 @@
   const people=teacher()?pupils():[];
   const key=JSON.stringify([page.id,people.map(p=>p.id),grant,can,zh()]);
   if(shown===key)return;shown=key;deckBar.replaceChildren();targets.replaceChildren();clearMove();
+  if(page.standalone){
+   deckBar.append(make('strong',tr('Vídeo','视频')));
+   window.slideVideo?.toolbar(deckBar);
+   return;
+  }
   const back=btn('←',()=>move({step:-1})),forward=btn('→',()=>move({step:1}));
   back.disabled=page.index===0;forward.disabled=page.index+1===page.count;
   back.title=tr('Slide anterior','上一页');forward.title=tr('Próximo slide','下一页');
@@ -220,7 +247,7 @@
   },3500);
  }
  function move(action){
-  if(!page||deckBar.hidden||dead)return;
+  if(!page||page.standalone||deckBar.hidden||dead)return;
   if(!teacher()){
    if(page.by===room.you.id)requestMove(action);
    return;
@@ -272,6 +299,7 @@
   if(p.op==='deck'){
    const d=p.page;
    if(d?.visit!==undefined&&!valid(d.visit))return;
+   if(d?.standalone!==undefined&&(typeof d.standalone!=='boolean'||d.standalone&&(d.index!==0||d.count!==1||d.by||d.buttons?.length)))return;
    if(d&&(!valid(d.id)||!Number.isInteger(d.index)||!Number.isInteger(d.count)||d.index<0||d.index>=d.count||d.count>200||typeof d.key!=='string'||typeof d.by!=='string'))return;
    if(d?.buttons!==undefined&&(!Array.isArray(d.buttons)||d.buttons.length>24||!d.buttons.every(validButton)))return;
    page=d;nav();

@@ -50,10 +50,21 @@ function sendLesson(packet,target){
  if(lessonPending>=256){for(const p of peers.values())if(!target||p.member.id===target)retryLessonSync(p);return Promise.resolve(false);}lessonPending++;
  const task=lessonSend.then(async()=>{if(!state||finished||state.ended)return false;const text=JSON.stringify(packet);if(text.length>7800)return false;const encoded=await window.roomSecurity.encode({text,kind:'lesson',clientId:crypto.randomUUID(),capturedAt:new Date().toISOString()});const message=JSON.stringify(encoded);for(const peer of peers.values()){if(target&&peer.member.id!==target)continue;const channel=peer.captions;if(channel?.readyState!=='open')continue;if(channel.bufferedAmount<=131072)channel.send(message);else retryLessonSync(peer);}return true;}).finally(()=>lessonPending--);lessonSend=task.catch(()=>{});return task;
 }
-let shareKey='',broadcast=null,screenChoice='',screenTimer,screenCallback;
+let shareKey='',localMaterial='',broadcast=null,screenChoice='',screenTimer,screenCallback;
 const promptedShares=new Set();
 const shareId=m=>m.id+':'+m.media?.shareKey;
 const shareText=(pt,zh)=>document.documentElement.lang.startsWith('zh')?zh:pt;
+const motionLabel=document.createElement('label'),motionCheck=document.createElement('input');
+motionLabel.className='presenter-toggle';motionLabel.hidden=true;
+motionCheck.type='checkbox';motionCheck.id='screenMotion';motionCheck.checked=true;
+motionLabel.append(motionCheck,'Priorizar vídeo fluido');
+document.querySelector('#sharingOptions > div')?.prepend(motionLabel);
+motionCheck.onchange=()=>{
+ const track=broadcast?.getVideoTracks()[0];
+ if(!window.screenMotion.isDisplay(track))return;
+ window.screenMotion.preferMotion(track,motionCheck.checked);
+ for(const p of peers.values())bindTracks(p).catch(()=>window.classDiagnostics?.fault('share_error'));
+};
 const pickScreen=document.createElement('select');
 pickScreen.id='pickScreen';pickScreen.hidden=true;
 document.querySelector('.screen-actions').prepend(pickScreen);
@@ -110,6 +121,7 @@ function activePresentation(online,teacher){
 function showPresentation(presenter){
  const local=presenter&&presenter.id===state.you.id;
  const next=local?screenStream:null;
+ motionLabel.hidden=!window.screenMotion.isDisplay(next?.getVideoTracks()[0]);
  if(broadcast!==next){
   broadcast=next;
   for(const p of peers.values())bindTracks(p).catch(()=>window.classDiagnostics?.fault('share_error'));
@@ -136,7 +148,9 @@ function showPresentation(presenter){
  $('shareAudioStatus').hidden=!local;
  if(!presenter){$('screenStage').hidden=true;video.srcObject=null;return;}
  if(!local)window.classDiagnostics?.note('screen_waiting');
- const name=local?shareText('Você está compartilhando a tela','您正在共享屏幕'):presenter.name+shareText(' está compartilhando',' 正在共享屏幕');
+ const ownLabel=localMaterial==='video'?shareText('Você está apresentando um vídeo','您正在播放视频'):
+  localMaterial?shareText('Você está apresentando um material','您正在演示教学材料'):shareText('Você está compartilhando a tela','您正在共享屏幕');
+ const name=local?ownLabel:presenter.name+shareText(' está compartilhando',' 正在共享屏幕');
  showScreen(stream,local?name:shareText('Conectando à tela de ','正在连接屏幕 · ')+presenter.name,local);
  const live=()=>{if(screenChoice!==choice||video.srcObject!==stream)return;clearTimeout(screenTimer);$('screenOwner').textContent=name;if(!local)window.classDiagnostics?.note('screen_received');};
  if(!local)screenTimer=setTimeout(()=>{
@@ -163,7 +177,7 @@ function syncLesson(){
  $('selfTile').style.order=state.you.role==='teacher'?'0':'1';
 }
 
-window.lessonPresenter?.configure({send:sendLesson,postNote:text=>postText(text,'typed'),getTranscript:()=>[...records.values()].filter(r=>r.data.kind!=='gap').map(r=>({name:r.data.name,text:r.data.text,language:r.data.language})),startDeck:async canvas=>{await stopScreen(true);if(finished||closing||state.ended||state.ending)throw Error('Aula encerrada.');screenStream=canvas.captureStream();shareKey=crypto.randomUUID();deckFrameTimer=setInterval(()=>{canvas.getContext('2d').drawImage(canvas,0,0);},500);canvas.getContext('2d').drawImage(canvas,0,0);const track=screenStream.getVideoTracks()[0];track.contentHint='detail';track.onended=stopScreen;syncLesson();$('shareAudioStatus').textContent=shareText('Use Passar controle para liberar os botões do slide. A reprodução fica com a professora.','点击“移交控制权”允许学生点击幻灯片按钮。视频由老师控制。');window.meetingUI.controlLabel('share','Parar apresentação');await updateTracks();syncLesson();}});
+window.lessonPresenter?.configure({send:sendLesson,postNote:text=>postText(text,'typed'),getTranscript:()=>[...records.values()].filter(r=>r.data.kind!=='gap').map(r=>({name:r.data.name,text:r.data.text,language:r.data.language})),startDeck:async (canvas,format)=>{await stopScreen(true);if(finished||closing||state.ended||state.ending)throw Error('Aula encerrada.');screenStream=canvas.captureStream();localMaterial=format;shareKey=crypto.randomUUID();deckFrameTimer=setInterval(()=>{canvas.getContext('2d').drawImage(canvas,0,0);},500);canvas.getContext('2d').drawImage(canvas,0,0);const track=screenStream.getVideoTracks()[0];track.contentHint='detail';track.onended=stopScreen;syncLesson();$('shareAudioStatus').textContent=format==='video'?'':shareText('Use Passar controle para liberar os botões do slide. A reprodução fica com a professora.','点击“移交控制权”允许学生点击幻灯片按钮。视频由老师控制。');window.meetingUI.controlLabel('share','Parar apresentação');await updateTracks();syncLesson();}});
 function receiveLiveChannel(p,channel){if(channel.label!=='aula-live-v1'){channel.close();return;}liveCaptions.resetPeer(p.member.id);p.captions=channel;let receiving=Promise.resolve();const ready=()=>{window.lessonPresenter?.peerReady(p.member);window.classActivities?.peerReady(p.member);};channel.addEventListener('open',ready);if(channel.readyState==='open')ready();channel.onmessage=event=>{receiving=receiving.then(async()=>{try{if(typeof event.data!=='string'||event.data.length>30000||finished||!state.members.some(m=>m.id===p.member.id&&m.status==='accepted'&&m.online))return;const record=await window.roomSecurity.response({...JSON.parse(event.data),memberId:p.member.id});if(p.captions!==channel||peers.get(p.member.id)!==p)return;if(record.kind==='preview'&&!chatOnly())liveCaptions.receive(p.member,JSON.parse(record.text));else if(record.kind==='lesson'){const packet=JSON.parse(record.text);if(packet?.v===2&&packet.kind==='activity')window.classActivities?.receive(p.member,packet);else window.lessonPresenter?.receive(p.member,packet);}}catch{window.classDiagnostics?.note('preview_error');}});};}
 
 
@@ -340,6 +354,7 @@ function bindTracks(p){
    if(t.direction!=='sendrecv')t.direction='sendrecv';
    const next=tracks[i]||null;
    if(t.sender.track!==next)await t.sender.replaceTrack(next);
+   if(i===2)await window.screenMotion.tune(t.sender,next);
   }));
  };
  p.binding=(p.binding||Promise.resolve()).catch(()=>{}).then(bind);
@@ -483,14 +498,22 @@ async function toggleCamera(){
 }
 function releaseCamera(){cameraHealthStop?.();cameraHealthStop=null;window.backgroundBlur?.detach();window.beautyCamera?.detach();for(const stream of new Set([cameraStream,rawCameraStream]))stream?.getTracks().forEach(t=>t.stop());cameraStream=rawCameraStream=null;}
 $('camera').onclick=()=>busy($('camera'),toggleCamera);
-window.meetingDevices?.configure({settled:kind=>kind==='camera'?cameraOperation:kind==='microphone'?micOperation:Promise.resolve(),active:kind=>kind==='camera'?!!rawCameraStream:kind==='microphone'?!!audioStream:true,camera:active=>busy($('camera'),async()=>{if(rawCameraStream)await toggleCamera();if(active)await toggleCamera();}),microphone:active=>{micOperation=busy($('mic'),async()=>{if(audioStream)await stopMic();if(active)await startMic();}).finally(()=>micOperation=null);return micOperation;},speaker:async()=>{await Promise.all([...peers.values()].flatMap(p=>[window.meetingDevices.applyOutput(p.audio),window.meetingDevices.applyOutput(p.screenAudio)]));}});
-$('share').onclick=()=>busy($('share'),async()=>{if(screenStream){await stopScreen();return}try{toast(shareText('Para enviar som, marque Compartilhar áudio. Para o aluno controlar os slides, abra o PPTX em Materiais.','如需声音，请勾选共享音频。要让学生操作幻灯片，请在教学材料中打开 PPTX。'));const captured=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:15,max:30}},audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false,restrictOwnAudio:true},systemAudio:'include',windowAudio:'system',surfaceSwitching:'include',selfBrowserSurface:'exclude'});
+window.meetingDevices?.configure({settled:kind=>kind==='camera'?cameraOperation:kind==='microphone'?micOperation:Promise.resolve(),active:kind=>kind==='camera'?!!rawCameraStream:kind==='microphone'?!!audioStream:true,camera:active=>busy($('camera'),async()=>{if(rawCameraStream)await toggleCamera();if(active)await toggleCamera();}),microphone:active=>{micOperation=busy($('mic'),async()=>{if(audioStream)await stopMic();if(active)await startMic();}).finally(()=>micOperation=null);return micOperation;},speaker:async()=>{
+ const outputs=[...peers.values()].flatMap(p=>[p.audio,p.screenAudio]);
+ outputs.push(...document.querySelectorAll('.slide-movie-box video'));
+ await Promise.all(outputs.map(element=>window.meetingDevices.applyOutput(element)));
+}});
+$('share').onclick=()=>busy($('share'),async()=>{if(screenStream){await stopScreen();return}try{toast(shareText('Para enviar som, marque Compartilhar áudio. Para o aluno controlar os slides, abra o PPTX em Materiais.','如需声音，请勾选共享音频。要让学生操作幻灯片，请在教学材料中打开 PPTX。'));const captured=await navigator.mediaDevices.getDisplayMedia(window.screenMotion.captureOptions());
  if(finished||closing||state.ended){captured.getTracks().forEach(t=>t.stop());return;}
- screenStream=captured;shareKey=crypto.randomUUID();
+ screenStream=captured;localMaterial='';shareKey=crypto.randomUUID();
  window.classDiagnostics?.note('screen_requested');
- const track=screenStream.getVideoTracks()[0];if('contentHint' in track)track.contentHint='detail';track.onended=stopScreen;const sound=screenStream.getAudioTracks()[0];if(sound){sound.contentHint='music';sound.onended=()=>{$('shareAudioStatus').textContent='O som compartilhado foi interrompido. Pare e compartilhe novamente com áudio.'};$('shareAudioStatus').textContent='Som da tela sendo compartilhado.'}else{$('shareAudioStatus').textContent='Compartilhamento sem som. Pare e compartilhe novamente marcando Compartilhar áudio.'} window.meetingUI.controlLabel('share','Parar tela');await updateTracks();
+ const track=captured.getVideoTracks()[0];
+ motionCheck.checked=true;
+ window.screenMotion.preferMotion(track,true);
+ track.onended=()=>{if(screenStream===captured)void stopScreen();};
+ const sound=captured.getAudioTracks()[0];if(sound){sound.contentHint='music';sound.onended=()=>{if(screenStream!==captured)return;$('shareAudioStatus').textContent='O som compartilhado foi interrompido. Pare e compartilhe novamente com áudio.'};$('shareAudioStatus').textContent='Som da tela sendo compartilhado.'}else{$('shareAudioStatus').textContent='Compartilhamento sem som. Pare e compartilhe novamente marcando Compartilhar áudio.'} window.meetingUI.controlLabel('share','Parar tela');await updateTracks();
  }catch(e){if(screenStream)await stopScreen();if(e.name!=='NotAllowedError')window.classDiagnostics?.fault('share_error');throw new Error(mediaError(e))}});
-async function stopScreen(keepDeck=false){clearInterval(deckFrameTimer);if(keepDeck!==true)window.lessonPresenter?.stopDeck();if(!screenStream)return;screenStream.getTracks().forEach(t=>t.stop());screenStream=null;shareKey='';window.classDiagnostics?.note('screen_stopped');$('shareAudioStatus').textContent='';window.meetingUI.controlLabel('share','Compartilhar tela');await updateTracks().catch(()=>{})}
+async function stopScreen(keepDeck=false){clearInterval(deckFrameTimer);if(keepDeck!==true)window.lessonPresenter?.stopDeck();if(!screenStream)return;screenStream.getTracks().forEach(t=>t.stop());screenStream=null;localMaterial='';shareKey='';window.classDiagnostics?.note('screen_stopped');$('shareAudioStatus').textContent='';window.meetingUI.controlLabel('share','Compartilhar tela');await updateTracks().catch(()=>{})}
 $('stopScreen').onclick=stopScreen;
 async function sendRecord(b,key){if(sending.has(key))return;sending.add(key);try{const t=await api('transcript',b);if(t.clientId!==b.clientId)throw Error('Falta confirmação desta fala.');window.classDiagnostics?.note('saved',{seq:Number(t.seq)});await window.durableQueue.remove(queueId(key));pendingWrites.delete(key);if(studentCanRead(t))addRecord(t)}catch(error){window.classDiagnostics?.fault('save_failed');pendingWrites.set(key,b);$('mediaStatus').textContent='Uma fala ainda não foi salva. Tentaremos reenviar.'}finally{sending.delete(key);updateSyncStatus()}}
 async function postText(text,kind='speech',liveTurnId,translations,spokenLanguage){if(!text.trim()||state?.ended||(kind==='speech'&&pausedTeacher()))return;const rawText=text;if(kind==='speech')text=window.educationalQuotes?.format(text,spokenLanguage||state.you.language)||text;const key=crypto.randomUUID();let b={text,rawText,kind,liveTurnId,translations,spokenLanguage,clientId:key,capturedAt:new Date().toISOString(),punctuation:window.localASR?.punctuationEnabled()!==false};const routing=kind==='typed'?{chat:true}:{teacherOnly:privateTurn(liveTurnId),captionsRevision:revision()};
