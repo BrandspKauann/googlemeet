@@ -89,9 +89,16 @@ test('PostgreSQL cloud API isolates rooms, persists sessions, pages encrypted sp
   assert.equal((await req('history',undefined,joined.token)).status,401);
   const list=await req('history',undefined,null,cookie);
   assert.equal(list.data.rooms.find(x=>x.id===r.id).total,1);
+  assert.equal(list.data.rooms.find(x=>x.id===r.id).has_alerts,true);
+  assert.equal(list.data.rooms.find(x=>x.id===second.id).has_alerts,false);
   const logs=await req('history/'+r.id+'/logs',undefined,null,cookie);
   assert.equal(logs.data.rows.length,2);assert.equal(logs.data.rows[0].events[0].code,'server_teacher');assert.equal(logs.data.rows[1].role,'student');
   assert.equal(logs.data.rows[1].events[0].code,'displayed_single');
+  assert.equal(logs.data.rows[1].events[0].alert,true);
+  const issue={at:Date.now(),code:'receive_stall',peer:r.you.id.slice(0,6),mic:'012345ab',rx:0,tx:40,elapsedMs:12000};
+  assert.equal((await req(route+'/diagnostics',{batch:webcrypto.randomUUID(),events:[{...issue,label:phrase,deviceId:phrase,device:{iv:phrase,ciphertext:phrase},ip:phrase}]},joined.token)).status,200);
+  const entry=(await req('history/'+r.id+'/logs',undefined,null,cookie)).data.rows.at(-1).events[0];
+  assert.deepEqual(entry,{...issue,alert:true});
   assert.ok(!JSON.stringify(logs.data).includes(phrase)&&!JSON.stringify(logs.data).includes('forbidden'));
   const archive=await req('history/'+r.id+'/texts',undefined,null,cookie);
   assert.equal(archive.data.rows[0].payload.ciphertext,b.payload.ciphertext);

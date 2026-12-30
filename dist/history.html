@@ -11,7 +11,7 @@ input,button{font:inherit;border:1px solid #dedff1;background:white;padding:9px 
 button:hover,button[aria-pressed=true]{background:#efecff;color:#4735b0;border-color:#c6bcff}button:disabled{opacity:.45;cursor:default}
 #list button{width:100%;display:block;text-align:left;margin:5px 0;padding:12px;overflow-wrap:anywhere}small{display:block;font-weight:400}
 #list,#rows{max-height:62vh;overflow:auto;scrollbar-width:thin}nav,.bar{margin:12px 0}#query{flex:1;min-width:145px}#out{background:#5742db;color:white}
-article{padding:13px 4px;border-top:1px solid #ededf6;overflow-wrap:anywhere}article div{white-space:pre-wrap;margin-top:4px}article strong{color:#3d3395}.warning strong{color:#97360d}
+article{padding:13px 4px;border-top:1px solid #ededf6;overflow-wrap:anywhere}article div{white-space:pre-wrap;margin-top:4px}article strong{color:#3d3395}.warning strong,.has-alerts small{color:#97360d}.warning{border-left:3px solid #d96824;padding-left:12px;background:#fff9f3}#list .has-alerts{border-left:4px solid #d96824}
 #note{margin:12px 0;font-size:14px}#label{font:600 13px system-ui;color:#5942db}#summary{margin:10px 0}
 @media(max-width:760px){.layout{grid-template-columns:1fr}main{padding:14px}aside,section{padding:14px}#list{max-height:190px}}
 </style></head>
@@ -21,4 +21,4 @@ article{padding:13px 4px;border-top:1px solid #ededf6;overflow-wrap:anywhere}art
 <section><small id="label"></small><h2 id="title" translate="no"></h2><nav><button id="text"></button><button id="log"></button><button id="refresh">↻</button></nav>
 <div class="bar"><input type="search" id="query"><button id="errors"></button><button id="out"></button></div>
 <p id="note" role="status"></p><div id="summary"></div><div id="rows" translate="no"></div></section></div></main>
-<script src="durable.js"></script><script src="security.js?v=log1"></script><script src="history.js?v=present4"></script></body></html>
+<script src="durable.js"></script><script src="security.js?v=log1"></script><script src="history.js?v=monitor1"></script></body></html>

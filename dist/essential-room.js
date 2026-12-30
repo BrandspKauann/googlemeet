@@ -11,6 +11,8 @@
   const narrow = matchMedia('(max-width:800px)');
   const short = matchMedia('(max-height:500px)');
   const paths = {
+    testMic:'<path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/>',
+    report:'<path d="M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0"/>',
     reconnect:'<path d="M3 11a9 9 0 0 1 15.4-5L21 9m0-6v6h-6m6 4a9 9 0 0 1-15.4 5L3 15m0 6v-6h6"/>',
     chat:'<path d="M20 16a4 4 0 0 1-4 3H9l-6 3 1.5-6C.5 7 5 3 12 3c6 0 10 5 8 13zM8 9h8m-8 4h5"/>',
     cc:'<rect x="2" y="4" width="20" height="16" rx="4"/><path d="M10 10.2a2.5 2.5 0 1 0 0 3.6m8-3.6a2.5 2.5 0 1 0 0 3.6"/>',
@@ -147,6 +149,9 @@
   const cameraFilters=button('settingsFilters','fx','Filtros da câmera',true);
   const reconnect=button('reconnectRoom','reconnect','Reconectar chamada',true);
   reconnect.hidden=true;
+  const testMic=button('testMic','testMic','Testar microfone',true);
+  const reportAudio=button('reportAudio','report','Marcar falha de áudio',true);
+  testMic.hidden=reportAudio.hidden=true;
   const reconnectStatus=document.createElement('p');
   reconnectStatus.id='reconnectStatus';
   reconnectStatus.setAttribute('role','status');
@@ -158,7 +163,7 @@
   top.querySelector('h2').textContent='Configurações';
   top.querySelector('.icon').innerHTML=icon('gear');
   top.after(group,diagnostics);
-  group.append(get('meetingDevices'),cameraFilters,reconnect,reconnectStatus,get('cameraPicker'),get('lessonVoiceToggle'),get('download'));
+  group.append(get('meetingDevices'),cameraFilters,reconnect,testMic,reportAudio,reconnectStatus,get('cameraPicker'),get('lessonVoiceToggle'),get('download'));
   diagnostics.append(panel.querySelector('.livebox'));
   const info=get('mediaStatus');
   diagnostics.prepend(diagnostics.querySelector('summary'));
@@ -337,6 +342,8 @@
       const teacher=me.role==='teacher';
       const accepted=me.status==='accepted'&&!state.ended&&!state.ending;
       reconnect.hidden=!accepted;
+      testMic.hidden=!accepted;
+      reportAudio.hidden=!accepted||!state.incremental;
       reconnectStatus.hidden=!accepted;
       syncRequests(teacher&&accepted&&admit?state.members:[],admit);
       restrictCaptions(!teacher&&state.lesson?.captionsAudience==='teacher');

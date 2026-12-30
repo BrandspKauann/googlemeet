@@ -12,7 +12,7 @@ test('the sidebar and both language versions load as browser scripts',()=>{
 function setup(initiator=true){
  const buttons=[],logs=[],calls=[],timeouts=new Map();
  let now=0,serial=0,blocked=false;
- const window={classDiagnostics:{note:code=>logs.push(code)}};
+ const window={classDiagnostics:{note:code=>logs.push(code),fault:(code,fields)=>logs.push({code,...fields})}};
  const pc={connectionState:'new',getStats:async()=>new Map()};
  const tile={append:b=>buttons.push(b),classList:{toggle(){}}};
  const audio={srcObject:{},paused:true,async play(){
@@ -24,7 +24,7 @@ function setup(initiator=true){
   setTimeout(fn,ms){timeouts.set(++serial,{fn,when:now+ms});return serial},
   clearTimeout:id=>timeouts.delete(id)});
  const recovery=window.callRecovery.attach({pc,tile,audio,initiator,info:{},playCamera(){},valid:()=>true,announce(){},restart:async()=>calls.push(now)});
- return {buttons,logs,calls,recovery,audio,block:v=>blocked=v,change(value){pc.connectionState=value;pc.onconnectionstatechange?.()},
+ return {buttons,logs,calls,recovery,audio,pc,block:v=>blocked=v,change(value){pc.connectionState=value;pc.onconnectionstatechange?.()},
   async advance(ms){now+=ms;for(const [id,t] of [...timeouts])if(t.when<=now){timeouts.delete(id);t.fn()}await new Promise(r=>setImmediate(r))}};
 }
 test('connection loss starts bounded retries only on the offerer',async()=>{
@@ -37,6 +37,14 @@ test('connection loss starts bounded retries only on the offerer',async()=>{
 test('quick recovery or leaving clears pending ICE restart',async()=>{
  const s=setup();s.change('disconnected');s.change('connected');await s.advance(6000);
  s.change('failed');s.recovery.close();await s.advance(6000);assert.deepEqual(s.calls,[]);
+});
+test('failed ICE route records aggregate evidence without addresses',async()=>{
+ const s=setup();s.pc.iceConnectionState='failed';
+ s.pc.getStats=async()=>new Map([[1,{type:'local-candidate',candidateType:'relay',address:'private'}],[2,{type:'remote-candidate',candidateType:'host'}],[3,{type:'candidate-pair',state:'failed'}]]);
+ s.change('failed');await s.advance(0);
+ const failure=s.logs.find(log=>log.code==='rtc_path_failed');
+ assert.equal(failure.iceFailed,1);assert.equal(failure.localRelay,1);assert.equal(failure.remoteRelay,0);
+ assert.equal(failure.failedPairs,1);assert.ok(!JSON.stringify(failure).includes('private'));
 });
 test('manual reconnect works on either side of a connected call and throttles repeated clicks',async()=>{
  for(const initiator of [true,false]){
