@@ -149,45 +149,248 @@
   return {push,needsFinalize,flush:()=>flush(true)};
  }
  let active,generation=0,run=0,desired,retryTimer,lastFailure=null,preparedContext,captureInfo={};
- const timeoutReason=message=>/first audio/i.test(message||'')?'primeiro áudio não recebido':/input too slow/i.test(message||'')?'envio de áudio atrasado':/idle|no message/i.test(message||'')?'conexão sem mensagens':/decode/i.test(message||'')?'tempo excedido na decodificação':'prazo excedido no serviço de voz';
- async function startOnce(stream,c){if(active)throw Error('Reconhecimento já ativo.');const sessionRun=++run,ticket=++generation,credential=await c.session();if(ticket!==generation)throw Error('Reconhecimento cancelado.');let gate=null;
+ // Only these public messages may reach the status panel or a transcript gap.
+ const copy={
+  ready:'Microfone ligado. Legendas e tradução ativadas.',
+  retry:'Reconectando as legendas… O áudio da chamada continua.',
+  wait:'As legendas estão indisponíveis. Vamos tentar novamente em instantes.',
+  unavailable:'Legendas indisponíveis. Tente reconectar em instantes.',
+  paused:'Legendas pausadas. Toque em Reconectar legendas.',
+  ended:'As legendas foram encerradas. Toque em Reconectar legendas.',
+  incomplete:'Não foi possível confirmar a última fala.',
+  gap:'Parte da conversa ficou sem legendas.',
+  busy:'Legendas já ativadas.',
+  cancelled:'Ativação das legendas cancelada.'
+ };
+ class CaptionIssue extends Error {
+  constructor(code,retryable=false,status){
+   super(copy[code]||copy.unavailable);
+   this.code=code;this.retryable=retryable;
+   if(Number.isInteger(status)&&status>=400&&status<=599)this.status=status;
+  }
+ }
+ function issue(error){
+  if(error instanceof CaptionIssue)return error;
+  const status=error?.status;
+  if(status===402)return new CaptionIssue('balance',false,status);
+  if(status===408||status===504||error?.name==='TimeoutError')return new CaptionIssue('timeout',true,status);
+  if(error?.name==='NotAllowedError'||error?.name==='NotSupportedError')return new CaptionIssue('paused');
+  if(error?.name==='AbortError')return new CaptionIssue('cancelled');
+  if(status===429||status>=500)return new CaptionIssue('service',true,status);
+  if(status>=400)return new CaptionIssue('access',false,status);
+  return new CaptionIssue(error?.name==='TypeError'||error?.name==='NetworkError'?'network':'other',true);
+ }
+ function providerIssue(data){
+  const code=data.error_type;
+  if(Number(data.error_code)===402||['organization_balance_exhausted','project_monthly_budget_exhausted','organization_monthly_budget_exhausted'].includes(code))
+   return new CaptionIssue('balance');
+  if(code==='request_timeout')return new CaptionIssue('timeout',true);
+  const retryable=['service_unavailable','internal_error','max_duration_reached','temp_api_key_session_expired'].includes(code)||Number(data.error_code)===429;
+  return new CaptionIssue('service',retryable);
+ }
+ function report(problem,metrics={}){
+  if(problem.code==='cancelled'||problem.code==='busy')return;
+  const category={balance:'asr_balance',timeout:'asr_timeout',network:'asr_network'}[problem.code]||'asr_error';
+  window.classDiagnostics?.fault(category);
+  lastFailure={at:Date.now(),code:problem.code,...metrics};
+ }
+ async function startOnce(stream,c){
+  if(active)throw new CaptionIssue('busy');
+  const sessionRun=++run,ticket=++generation,credential=await c.session();
+  if(ticket!==generation)throw new CaptionIssue('cancelled');
+  let gate=null,ws;
   if(window.WebAssembly){
    try{gate=await (await import('./voice-gate.mjs?v=1')).createGate();}catch{gate=null;}
-   if(ticket!==generation){gate?.close();throw Error('Reconhecimento cancelado.');}
+   if(ticket!==generation){gate?.close();throw new CaptionIssue('cancelled');}
   }
-  const ws=new WebSocket(credential.url,['soniox-api-key',credential.apiKey]);let context,source,capture,mute,stopping=false,closed=false,stopPromise,resolveFinished,rejectFinished,tail=[],tailSize=0,heartbeat,lastAudio=Date.now(),resume;const finish=new Promise((resolve,reject)=>{resolveFinished=resolve;rejectFinished=reject});finish.catch(()=>{});let writes=Promise.resolve();
+  try{ws=new WebSocket(credential.url,['soniox-api-key',credential.apiKey]);}
+  catch(error){gate?.close();throw issue(error);}
+  let context,source,capture,mute,stopping=false,closed=false,stopPromise,resolveFinished,rejectFinished;
+  let tail=[],tailSize=0,heartbeat,lastAudio=Date.now(),resume,openTimer,rejectOpen,started=false,startProblem;
+  const finish=new Promise((resolve,reject)=>{resolveFinished=resolve;rejectFinished=reject});
+  finish.catch(()=>{});
+  let writes=Promise.resolve();
   captureInfo={vad:gate?"webrtc":"unavailable",inputSamples:0,audioFrames:0,audioBytes:0,receivedMessages:0,originalTokens:0,translatedTokens:0,contextState:'preparing'};
   const activity=credential.config.translation?.type==='two_way'||(c.language||credential.config.language_hints?.[0])==='zh'?mandarinActivity():null;
   const collect=accumulator((text,meta)=>{writes=writes.catch(()=>{}).then(()=>c.text(text,{...meta,turn:sessionRun+'.'+meta.turn,target:meta.target||credential.target}));writes.catch(()=>{});},data=>c.preview({...data,turn:sessionRun+'.'+data.turn,target:data.target||credential.target}),!!credential.config.translation,activity,credential.config.translation);
-  function release(){if(closed)return;closed=true;gate?.close();clearInterval(heartbeat);if(resume){window.removeEventListener?.('online',resume);document.removeEventListener?.('visibilitychange',resume);}if(context)context.onstatechange=null;if(capture)capture.port.onmessage=null;source?.disconnect();capture?.disconnect();mute?.disconnect();context?.close().catch(()=>{});ws.close();tail=[];tailSize=0;}
-  function failed(error,retryable=true){if(closed)return;window.classDiagnostics?.fault(/saldo/.test(error.message)?'asr_balance':/request_timeout|prazo excedido/.test(error.message)?'asr_timeout':/conexão/i.test(error.message)?'asr_network':'asr_error');lastFailure={at:Date.now(),message:error.message,lastAudioAgeMs:Date.now()-lastAudio,bufferedBytes:ws.bufferedAmount||0};c.status(error.message+' O áudio da chamada continua ligado.');c.reconnect?.(true,{retryable:retryable&&!stopping});collect.flush();Promise.resolve(c.gap(error.message)).catch(()=>{});rejectFinished(error);release();}
-  const socketReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{reject(Error('A Soniox não respondeu.'));release();},12000);ws.onopen=()=>{clearTimeout(timer);ws.send(JSON.stringify(credential.config));resolve()};ws.onerror=()=>{clearTimeout(timer);const e=Error('Conexão com a Soniox interrompida.');reject(e);failed(e)};});
-  ws.onmessage=e=>{if(closed)return;try{const data=JSON.parse(e.data);captureInfo.receivedMessages++;captureInfo.translatedTokens+=(data.tokens||[]).filter(t=>t.translation_status==='translation'&&t.text&&!/^<[^>]+>$/.test(t.text)).length;captureInfo.originalTokens+=(data.tokens||[]).filter(t=>t.translation_status!=='translation'&&t.text&&!/^<[^>]+>$/.test(t.text)).length;if(data.error_code){const reason=data.error_type==='request_timeout'?timeoutReason(data.error_message):data.error_type;const billing=['organization_balance_exhausted','project_monthly_budget_exhausted','organization_monthly_budget_exhausted'].includes(data.error_type);failed(Error(billing?'Soniox sem saldo ou com limite atingido. Adicione créditos no painel.':'Soniox indisponível ('+(reason||'erro')+'). Reconecte as legendas.'),!billing&&['request_timeout','service_unavailable','internal_error','max_duration_reached','temp_api_key_session_expired'].includes(data.error_type));return;}collect.push(data);if(data.finished){resolveFinished();if(!stopping){c.status('As legendas foram finalizadas. Reconecte para continuar.');c.reconnect?.(true);}release();}}catch(error){failed(error)}};
-  ws.onclose=()=>{if(!closed)failed(Error('A conexão das legendas foi encerrada antes da confirmação.'));};
+  function release(){
+   if(closed)return;closed=true;gate?.close();clearTimeout(openTimer);clearInterval(heartbeat);
+   if(resume){window.removeEventListener?.('online',resume);document.removeEventListener?.('visibilitychange',resume);}
+   if(context)context.onstatechange=null;
+   if(capture)capture.port.onmessage=null;
+   source?.disconnect();capture?.disconnect();mute?.disconnect();context?.close().catch(()=>{});
+   ws.close();tail=[];tailSize=0;
+  }
+  function failed(error){
+   if(closed)return;
+   const problem=issue(error);
+   // The startup catch handles early errors exactly once, including an
+   // onerror followed by onclose before the first sample reached the socket.
+   if(!started&&!stopping){startProblem=problem;rejectOpen(problem);release();return;}
+   report(problem,{lastAudioAgeMs:Date.now()-lastAudio,bufferedBytes:ws.bufferedAmount||0});
+   if(!stopping){
+    if(!problem.retryable)c.status(problem.message);
+    c.reconnect?.(true,{retryable:problem.retryable});
+    collect.flush();
+    Promise.resolve(c.gap(copy.gap)).catch(()=>{});
+   }
+   rejectFinished(problem);release();
+  }
+  const socketReady=new Promise((resolve,reject)=>{
+   rejectOpen=reject;
+   openTimer=setTimeout(()=>failed(new CaptionIssue('timeout',true)),12000);
+   ws.onopen=()=>{
+    if(closed)return;
+    clearTimeout(openTimer);
+    try{ws.send(JSON.stringify(credential.config));resolve();}
+    catch{failed(new CaptionIssue('network',true));}
+   };
+   ws.onerror=()=>failed(new CaptionIssue('network',true));
+  });
+  ws.onmessage=e=>{
+   if(closed)return;
+   try{
+    const data=JSON.parse(e.data);
+    captureInfo.receivedMessages++;
+    captureInfo.translatedTokens+=(data.tokens||[]).filter(t=>t.translation_status==='translation'&&t.text&&!/^<[^>]+>$/.test(t.text)).length;
+    captureInfo.originalTokens+=(data.tokens||[]).filter(t=>t.translation_status!=='translation'&&t.text&&!/^<[^>]+>$/.test(t.text)).length;
+    if(data.error_code){failed(providerIssue(data));return;}
+    collect.push(data);
+    if(data.finished){
+     resolveFinished();
+     if(!stopping){c.status(copy.ended);c.reconnect?.(true);}
+     release();
+    }
+   }catch(error){failed(error);}
+  };
+  ws.onclose=()=>failed(new CaptionIssue('network',true));
  const pcm=samples=>{const b=new ArrayBuffer(samples.length*2),v=new DataView(b);activity?.observe(samples);for(let i=0;i<samples.length;i++)v.setInt16(i*2,Math.round(Math.max(-1,Math.min(1,samples[i]))*32767),true);return b;};
-  function sendTail(finish=false){if(!tailSize&&!finish)return;if(ws.readyState!==1||ws.bufferedAmount>512000)throw Error('Conexão de voz sobrecarregada. Reconecte as legendas.');const samples=new Float32Array(tailSize);let at=0;for(const p of tail){samples.set(p,at);at+=p.length;}tail=[];tailSize=0;
+  function sendTail(finish=false){if(!tailSize&&!finish)return;if(ws.readyState!==1||ws.bufferedAmount>512000)throw new CaptionIssue('network',true);const samples=new Float32Array(tailSize);let at=0;for(const p of tail){samples.set(p,at);at+=p.length;}tail=[];tailSize=0;
    const input=window.asrUtils.resample(samples,context.sampleRate);
    captureInfo.inputSamples+=input.length;
    const speech=gate?gate.push(input,finish):input;
    if(!finish&&collect.needsFinalize(Date.now()))ws.send(JSON.stringify({type:'finalize'}));
    if(!speech.length)return;
    const bytes=pcm(speech);ws.send(bytes);captureInfo.audioFrames++;captureInfo.audioBytes+=bytes.byteLength;}
-  const connection=active={abort(){rejectFinished(Error('Reconhecimento cancelado.'));release();if(active===connection)active=null;},stop(){if(stopPromise)return stopPromise;stopPromise=(async()=>{stopping=true;if(capture)capture.port.onmessage=null;try{if(!closed){sendTail(true);ws.send('');let timer;try{await Promise.race([finish,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('A Soniox não confirmou a última fala.')),15000)})]);}finally{clearTimeout(timer)}}await writes;}catch(error){collect.flush();await writes;throw error;}finally{release();if(active===connection)active=null}})();return stopPromise;}};
-  try{await socketReady;if(closed)throw Error('Legendas indisponíveis.');context=preparedContext||new AudioContext();preparedContext=null;await context.audioWorklet.addModule('/capture-processor.js');let resumeTimer;try{await Promise.race([context.resume(),new Promise((_,reject)=>{resumeTimer=setTimeout(()=>reject(Error('O navegador pausou a captura das legendas. Clique em Reconectar legendas.')),5000)})]);}finally{clearTimeout(resumeTimer)}if(context.state==='suspended')throw Error('A captura das legendas está pausada. Clique em Reconectar legendas.');if(closed){await context.close();throw Error('Reconhecimento cancelado.');}source=context.createMediaStreamSource(stream);capture=new AudioWorkletNode(context,'classroom-capture',{channelCount:1,channelCountMode:'explicit'});mute=context.createGain();mute.gain.value=0;capture.port.onmessage=e=>{if(stopping||closed)return;lastAudio=Date.now();try{tail.push(e.data);tailSize+=e.data.length;if(tailSize>=context.sampleRate*.08)sendTail();}catch(error){failed(error)}};source.connect(capture);capture.connect(mute);mute.connect(context.destination);resume=()=>{if(!closed&&!stopping&&context.state==='suspended')context.resume().catch(()=>{});};context.onstatechange=resume;window.addEventListener?.('online',resume);document.addEventListener?.('visibilitychange',resume);heartbeat=setInterval(()=>{if(closed||stopping)return;captureInfo.contextState=context.state;resume();if(Date.now()-lastAudio>10000){window.classDiagnostics?.note('no_audio');failed(Error('A captura de voz parou de enviar áudio. Reconectando as legendas.'));return;}if(ws.readyState===1&&ws.bufferedAmount<512000)ws.send(JSON.stringify({type:'keepalive'}));},5000);window.classDiagnostics?.note('asr_ready');if(!gate)window.classDiagnostics?.note('vad_unavailable');c.reconnect?.(false);c.status(gate?'Microfone ligado. Transcrição e tradução em tempo real pela Soniox.':'Microfone ligado. Detector de voz indisponível. Legendas sem filtro de silêncio.');}catch(error){release();if(active===connection)active=null;throw error;}
+  const connection=active={
+   abort(){
+    const problem=new CaptionIssue('cancelled');
+    rejectOpen(problem);rejectFinished(problem);release();
+    if(active===connection)active=null;
+   },
+   stop(){
+    if(stopPromise)return stopPromise;
+    if(!started){connection.abort();return Promise.resolve();}
+    stopPromise=(async()=>{
+     stopping=true;
+     if(capture)capture.port.onmessage=null;
+     try{
+      if(!closed){
+       sendTail(true);ws.send('');
+       let timer;
+       try{await Promise.race([finish,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new CaptionIssue('timeout')),15000);})]);}
+       finally{clearTimeout(timer);}
+      }
+      await writes;
+     }catch(error){
+      if(!closed)report(issue(error));
+      collect.flush();await writes.catch(()=>{});
+      throw new CaptionIssue('incomplete');
+     }finally{release();if(active===connection)active=null;}
+    })();
+    return stopPromise;
+   }
+  };
+  try{
+   await socketReady;
+   if(closed)throw new CaptionIssue('cancelled');
+   context=preparedContext||new AudioContext();preparedContext=null;
+   await context.audioWorklet.addModule('/capture-processor.js');
+   if(closed)throw new CaptionIssue('cancelled');
+   let resumeTimer;
+   try{await Promise.race([context.resume(),new Promise((_,reject)=>{resumeTimer=setTimeout(()=>reject(new CaptionIssue('paused')),5000);})]);}
+   finally{clearTimeout(resumeTimer);}
+   if(context.state==='suspended')throw new CaptionIssue('paused');
+   if(closed)throw new CaptionIssue('cancelled');
+   source=context.createMediaStreamSource(stream);
+   capture=new AudioWorkletNode(context,'classroom-capture',{channelCount:1,channelCountMode:'explicit'});
+   mute=context.createGain();mute.gain.value=0;
+   capture.port.onmessage=e=>{
+    if(stopping||closed)return;
+    lastAudio=Date.now();
+    try{tail.push(e.data);tailSize+=e.data.length;if(tailSize>=context.sampleRate*.08)sendTail();}
+    catch(error){failed(error);}
+   };
+   source.connect(capture);capture.connect(mute);mute.connect(context.destination);
+   resume=()=>{if(!closed&&!stopping&&context.state==='suspended')context.resume().catch(()=>{});};
+   context.onstatechange=resume;
+   window.addEventListener?.('online',resume);document.addEventListener?.('visibilitychange',resume);
+   started=true;
+   heartbeat=setInterval(()=>{
+    if(closed||stopping)return;
+    captureInfo.contextState=context.state;resume();
+    if(Date.now()-lastAudio>10000){
+     window.classDiagnostics?.note('no_audio');failed(new CaptionIssue('stalled',true));return;
+    }
+    try{if(ws.readyState===1&&ws.bufferedAmount<512000)ws.send(JSON.stringify({type:'keepalive'}));}
+    catch{failed(new CaptionIssue('network',true));}
+   },5000);
+   window.classDiagnostics?.note('asr_ready');
+   if(!gate)window.classDiagnostics?.note('vad_unavailable');
+   c.reconnect?.(false);c.status(copy.ready);
+  }catch(error){release();if(active===connection)active=null;throw startProblem||issue(error);}
  }
  async function start(stream,c){
-  if(desired)throw Error('Reconhecimento já ativo.');
-  const session={stream,c,failures:[],cancelled:false};desired=session;
+  if(desired)throw new CaptionIssue('busy');
+  const session={failures:[],cancelled:false};desired=session;
   const valid=()=>desired===session&&!session.cancelled;
-  const retryable=error=>(!error?.status||error.status>=500||error.status===429)&&!/saldo|créditos|permiss|captura.*pausad|navegador pausou|cancelado|not allowed|não suport/i.test(error?.message||'');
-  function schedule(){if(!valid()||retryTimer)return;window.classDiagnostics?.note('asr_retry');const now=Date.now();session.failures=session.failures.filter(at=>now-at<60000);const delay=session.failures.length>=3?Math.max(30000,60000-(now-session.failures[0])+1000):Math.min(8000,2000*2**session.failures.length);if(session.failures.length<3)session.failures.push(now);c.status(delay>=30000?'As legendas estão temporariamente indisponíveis. Vou tentar novamente em instantes. O áudio da chamada continua ligado.':'Reconectando as legendas automaticamente… O áudio da chamada continua ligado.');c.reconnect?.(true);
-   retryTimer=setTimeout(async()=>{retryTimer=null;if(!valid())return;try{await active?.stop();if(valid())await startOnce(stream,wrapped);}catch(error){if(valid()){window.classDiagnostics?.note('asr_unavailable',{http:error.status});c.status('Não foi possível retomar as legendas. '+error.message);c.reconnect?.(true);if(retryable(error))schedule();}}},delay);
+  function startupProblem(problem){
+   report(problem);
+   window.classDiagnostics?.note('asr_unavailable',{http:problem.status});
   }
-  const wrapped={...c,text:(...args)=>c.text(...args),preview:(...args)=>c.preview(...args),reconnect:(show,info)=>{if(!valid())return;c.reconnect?.(show);if(show&&info?.retryable===true)schedule();}};
-  try{await startOnce(stream,wrapped);}catch(error){if(valid()&&retryable(error)){window.classDiagnostics?.note('asr_unavailable',{http:error.status});Promise.resolve(c.gap(error.message)).catch(()=>{});schedule();return {unavailable:true};}if(desired===session){session.cancelled=true;desired=null;clearTimeout(retryTimer);retryTimer=null;}throw error;}
+  function schedule(){
+   if(!valid()||retryTimer)return;
+   window.classDiagnostics?.note('asr_retry');
+   const now=Date.now();session.failures=session.failures.filter(at=>now-at<60000);
+   const delay=session.failures.length>=3?Math.max(30000,60000-(now-session.failures[0])+1000):Math.min(8000,2000*2**session.failures.length);
+   if(session.failures.length<3)session.failures.push(now);
+   c.status(delay>=30000?copy.wait:copy.retry);c.reconnect?.(true);
+   retryTimer=setTimeout(async()=>{
+    retryTimer=null;
+    if(!valid())return;
+    try{await active?.stop();if(valid())await startOnce(stream,wrapped);}
+    catch(error){
+     if(!valid())return;
+     const problem=issue(error);startupProblem(problem);
+     if(problem.retryable)schedule();
+     else{c.status(problem.message);c.reconnect?.(true);}
+    }
+   },delay);
+  }
+  const wrapped={...c,text:(...args)=>c.text(...args),preview:(...args)=>c.preview(...args),reconnect:(show,info)=>{
+   if(!valid())return;
+   if(show&&info?.retryable===true)schedule();
+   else c.reconnect?.(show);
+  }};
+  try{await startOnce(stream,wrapped);}
+  catch(error){
+   if(!valid())throw new CaptionIssue('cancelled');
+   const problem=issue(error);startupProblem(problem);
+   if(problem.retryable){
+    Promise.resolve(c.gap(copy.gap)).catch(()=>{});
+    schedule();return {unavailable:true};
+   }
+   session.cancelled=true;desired=null;clearTimeout(retryTimer);retryTimer=null;
+   throw problem;
+  }
  }
 
- function prepareCapture(){if(!preparedContext||preparedContext.state==='closed')preparedContext=new AudioContext();preparedContext.resume().catch(()=>{});}
+ function prepareCapture(){
+  try{
+   if(!preparedContext||preparedContext.state==='closed')preparedContext=new AudioContext();
+   preparedContext.resume().catch(()=>{});
+  }catch{/* startOnce will report any persistent failure without blocking mic audio. */}
+ }
  function cancelRetries(){if(desired)desired.cancelled=true;desired=null;clearTimeout(retryTimer);retryTimer=null;generation++;}
  window.sonioxDiagnostics=()=>({provider:'soniox',sessions:run,capture:{...captureInfo},lastFailure:lastFailure?{...lastFailure}:null});
  window.sonioxASR={start,prepareCapture,stop:()=>{cancelRetries();preparedContext?.close().catch(()=>{});preparedContext=null;return active?.stop()||Promise.resolve()},abort:(options)=>{cancelRetries();if(!options?.keepPrepared){preparedContext?.close().catch(()=>{});preparedContext=null;}return active?.abort()},accumulator};

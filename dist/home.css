@@ -96,6 +96,10 @@ body:not(.in-meeting) .app-header{
 .access-field{position:relative;margin:7px 0 0}
 .access-field>svg{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:#6a6a8d;pointer-events:none}
 #authForm input{padding-left:46px;margin:0}
+#lobby .class-privacy,#accessDialog .class-privacy{margin:8px 0 0;text-align:left;color:#565476;font-size:13px;line-height:1.5}
+#lobby .class-privacy summary,#accessDialog .class-privacy summary{cursor:pointer;font-weight:600;color:#534bbb}
+#lobby .class-privacy p,#accessDialog .class-privacy p{font-size:13px;line-height:1.5;margin:.65em 0;font-weight:400;color:inherit}
+#lobby .history-notice{display:block;line-height:1.45;font-size:12px;color:#615f7b}
 #authForm #password{padding-right:50px}
 #authForm #togglePassword{position:absolute;right:6px;top:50%;transform:translateY(-50%);border-radius:50%;margin:0}
 #authForm #accessSwitch{min-height:40px;margin:10px 0 -6px;color:var(--accent);display:block;background:none;border:none;width:100%;font-size:15px}
@@ -158,3 +162,40 @@ body:not(.class-entry) #lobby .lobbycard:has(#lobbyStatus:not(:empty)){display:b
 }
 #createForm #signOut:hover{background:#f0efff;box-shadow:none}
 #signOut svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+
+#lobby #createForm:not([hidden]){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;align-items:center;
+}
+#lobby #createForm>:not(label):not(#signOut):not(.history-link){grid-column:1/-1}
+#lobby #createForm>label{min-width:0}
+#lobby #createForm input{width:100%}
+#lobby #createForm #signOut{margin:10px 0 0}
+#lobby #createForm:not(:has(.history-link)) #signOut{grid-column:1/-1}
+#lobby #createForm .language-setup{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;
+  border-radius:20px;padding:6px 16px 15px;margin-top:20px;
+}
+#lobby .language-setup legend{font-size:14px;color:#5241c1}
+#lobby .language-setup label{margin-top:12px;min-width:0}
+#lobby .language-setup select{width:100%;text-overflow:ellipsis;padding:9px;font-size:14px;background:#fff}
+#lobby .language-setup :is(small,p,button){grid-column:1/-1}
+#lobby .language-setup :is(small,p){font-size:13px;line-height:1.45;color:#555671}
+#lobby #lastLessonLanguages:not([hidden]){
+  display:inline-flex;align-items:center;justify-content:flex-start;gap:7px;
+  justify-self:start;min-height:34px;padding:4px 0;margin:6px 0 -4px;
+  border:0;background:transparent;color:#5140c8;font-size:13px;font-weight:600;text-align:left
+}
+#lobby #lastLessonLanguages:enabled:hover{text-decoration:underline}
+#lobby #lastLessonLanguages:enabled:before{content:'↺';font-size:18px}
+#lobby #lastLessonLanguages:disabled{color:#535470;cursor:default;opacity:1}
+#lobby #lastLessonLanguages:disabled:before{content:'✓';font-size:14px;color:#5341cb}
+#lobby #createForm .history-link{
+  display:block;min-height:38px;padding:8px;margin-top:10px;color:#4f3ac9;font-weight:600;font-size:14px;
+  border-radius:15px;text-decoration:none;text-align:center
+}
+#lobby #createForm .history-link:hover{background:#f1eeff}
+@media(max-width:460px) {
+  #lobby #createForm>label{grid-column:1/-1}
+  #lobby #createForm .language-setup{grid-template-columns:minmax(0,1fr)}
+  #lobby .language-setup select{font-size:16px}
+}

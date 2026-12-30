@@ -144,8 +144,14 @@
     updateRequests();
   }
   const closePanel=decorate(panel.querySelector('.panel-close'),'close','Fechar configurações');
-  const group=document.createElement('div');
-  group.className='essential-options';
+  function settingsGroup(id,title,...controls){
+    const section=document.createElement('section'),heading=document.createElement('h3');
+    section.className='essential-options';
+    heading.id=id;heading.textContent=title;
+    section.setAttribute('aria-labelledby',id);
+    section.append(heading,...controls);
+    return section;
+  }
   const fx=decorate(get('beautyButton'),'fx','Filtros',true);
   const cameraFilters=button('settingsFilters','fx','Filtros da câmera',true);
   const reconnect=button('reconnectRoom','reconnect','Reconectar chamada',true);
@@ -163,12 +169,12 @@
   const top=panel.querySelector('.asidehead');
   top.querySelector('h2').textContent='Configurações';
   top.querySelector('.icon').innerHTML=icon('gear');
-  top.after(group,diagnostics);
-  group.append(get('meetingDevices'),cameraFilters,reconnect,testMic,reportAudio,reconnectStatus,get('cameraPicker'),get('lessonVoiceToggle'),get('download'));
+  const devices=settingsGroup('settingsDevicesTitle','Câmera e áudio',get('meetingDevices'),cameraFilters,get('cameraPicker'));
+  const captions=settingsGroup('settingsCaptionsTitle','Legendas e tradução',get('lessonVoiceToggle'),get('download'));
+  const connection=settingsGroup('settingsConnectionTitle','Conexão e ajuda',reconnect,testMic,reportAudio,reconnectStatus);
+  top.after(devices,captions,connection,diagnostics);
   diagnostics.append(panel.querySelector('.livebox'));
-  const info=get('mediaStatus');
-  diagnostics.prepend(diagnostics.querySelector('summary'));
-  diagnostics.append(info);
+  connection.append(get('mediaStatus'));
   const oldLabel=panel.querySelector('label[for=message]');
   if(oldLabel)oldLabel.hidden=true;
   cameraFilters.onclick=()=>{
@@ -342,6 +348,8 @@
       const me=state.you;
       const teacher=me.role==='teacher';
       const accepted=me.status==='accepted'&&!state.ended&&!state.ending;
+      devices.hidden=connection.hidden=!accepted;
+      captions.hidden=!accepted||(!teacher&&state.lesson?.captionsAudience==='teacher');
       window.roomSupport?.sync(teacher&&accepted);
       reconnect.hidden=!accepted;
       testMic.hidden=!accepted;

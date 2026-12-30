@@ -1,15 +1,78 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import fs from 'node:fs';import {createSonioxRelay} from './cloud/soniox-relay.mjs';
 const source=fs.readFileSync('dist/soniox-asr.js','utf8'),tick=()=>new Promise(r=>setImmediate(r));
-function harness(fakeClock=false,withGate=false){let now=0,seq=0,blockedResume=false;const contexts=[];const timers=new Map(),intervals=new Map();const timer=(fn,ms)=>{timers.set(++seq,{fn,at:now+ms});return seq};const interval=(fn,ms)=>{intervals.set(++seq,{fn,ms,at:now+ms});return seq};const sockets=[],texts=[],previews=[],gaps=[],window={WebAssembly:withGate?WebAssembly:null,asrUtils:{resample:s=>s}},nodes=[];class WebSocket{constructor(url,protocols){this.url=url;this.protocols=protocols;this.readyState=1;this.bufferedAmount=0;this.sent=[];sockets.push(this);setImmediate(()=>this.onopen())}send(data){this.sent.push(data)}close(){this.readyState=3}message(data){this.onmessage({data:JSON.stringify(data)})}}class AudioContext{constructor(){this.state='suspended';contexts.push(this);this.sampleRate=16000;this.audioWorklet={addModule:async()=>{}}}async resume(){if(blockedResume)return new Promise(()=>{});this.state='running'}async close(){this.state='closed'}createMediaStreamSource(){return {connect(){},disconnect(){}}}createGain(){return {gain:{value:1},connect(){},disconnect(){}}}}class AudioWorkletNode{constructor(){this.port={};nodes.push(this)}connect(){}disconnect(){}}vm.runInNewContext(source,{window,WebSocket,AudioContext,AudioWorkletNode,Float32Array,DataView,ArrayBuffer,setTimeout:fakeClock?timer:setTimeout,clearTimeout:fakeClock?id=>timers.delete(id):clearTimeout,setInterval:fakeClock?interval:setInterval,clearInterval:fakeClock?id=>intervals.delete(id):clearInterval,Date:fakeClock?{now:()=>now}:Date,document:{addEventListener(){},removeEventListener(){}},Math,Promise,Error},{filename:fs.realpathSync('dist/soniox-asr.js'),importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});const config={session:async()=>({url:'wss://example.test',apiKey:'temporary',target:'pt',config:{translation:{type:'one_way',target_language:'pt'}}}),text:(t,m)=>texts.push({t,m}),preview:p=>previews.push(p),gap:g=>gaps.push(g),status(){},reconnect(){}};return {api:window.sonioxASR,config,sockets,texts,previews,gaps,nodes,timers,intervals,contexts,blockResume(value=true){blockedResume=value},async advance(ms){now+=ms;for(const [id,t]of [...intervals])if(t.at<=now){t.at=now+t.ms;t.fn()}for(const [id,t]of [...timers])if(t.at<=now){timers.delete(id);await t.fn()}await tick();}}}
+function harness(fakeClock=false,withGate=false){let now=0,seq=0,blockedResume=false;const contexts=[];const timers=new Map(),intervals=new Map();const timer=(fn,ms)=>{timers.set(++seq,{fn,at:now+ms});return seq};const interval=(fn,ms)=>{intervals.set(++seq,{fn,ms,at:now+ms});return seq};const statuses=[],faults=[],notes=[],sockets=[],texts=[],previews=[],gaps=[],window={classDiagnostics:{fault:code=>faults.push(code),note:code=>notes.push(code)},WebAssembly:withGate?WebAssembly:null,asrUtils:{resample:s=>s}},nodes=[];class WebSocket{constructor(url,protocols){this.url=url;this.protocols=protocols;this.readyState=1;this.bufferedAmount=0;this.sent=[];sockets.push(this);setImmediate(()=>this.onopen())}send(data){this.sent.push(data)}close(){this.readyState=3}message(data){this.onmessage({data:JSON.stringify(data)})}}class AudioContext{constructor(){this.state='suspended';contexts.push(this);this.sampleRate=16000;this.audioWorklet={addModule:async()=>{}}}async resume(){if(blockedResume)return new Promise(()=>{});this.state='running'}async close(){this.state='closed'}createMediaStreamSource(){return {connect(){},disconnect(){}}}createGain(){return {gain:{value:1},connect(){},disconnect(){}}}}class AudioWorkletNode{constructor(){this.port={};nodes.push(this)}connect(){}disconnect(){}}vm.runInNewContext(source,{window,WebSocket,AudioContext,AudioWorkletNode,Float32Array,DataView,ArrayBuffer,setTimeout:fakeClock?timer:setTimeout,clearTimeout:fakeClock?id=>timers.delete(id):clearTimeout,setInterval:fakeClock?interval:setInterval,clearInterval:fakeClock?id=>intervals.delete(id):clearInterval,Date:fakeClock?{now:()=>now}:Date,document:{addEventListener(){},removeEventListener(){}},Math,Promise,Error},{filename:fs.realpathSync('dist/soniox-asr.js'),importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});const config={session:async()=>({url:'wss://example.test',apiKey:'temporary',target:'pt',config:{translation:{type:'one_way',target_language:'pt'}}}),text:(t,m)=>texts.push({t,m}),preview:p=>previews.push(p),gap:g=>gaps.push(g),status:t=>statuses.push(t),reconnect(){}};return {api:window.sonioxASR,diagnostics:window.sonioxDiagnostics,statuses,faults,notes,config,sockets,texts,previews,gaps,nodes,timers,intervals,contexts,blockResume(value=true){blockedResume=value},async advance(ms){now+=ms;for(const [id,t]of [...intervals])if(t.at<=now){t.at=now+t.ms;t.fn()}for(const [id,t]of [...timers])if(t.at<=now){timers.delete(id);await t.fn()}await tick();}}}
 const token=(text,is_final=true,translation_status='original')=>({text,is_final,translation_status});
 test('Soniox relay returns only a short-lived single-use key and configured room languages',async()=>{let sent;const api=createSonioxRelay({getKey:()=> 'private-project-key',fetcher:async(url,options)=>{sent={url,options};return Response.json({api_key:'temporary-only',expires_at:'later'},{status:201})}});const r=await api.session({id:'m',role:'student',language:'pt'},{id:'r',teacher_language:'zh',student_language:'pt'});assert.equal(r.apiKey,'temporary-only');assert.ok(!JSON.stringify(r).includes('private-project-key'));assert.equal(r.config.translation.target_language,'zh');const b=JSON.parse(sent.options.body);assert.equal(b.single_use,true);assert.equal(b.expires_in_seconds,60);assert.equal(b.max_session_duration_seconds,7200);assert.equal(b.usage_type,'transcribe_websocket');});
 test('Soniox relay sanitizes credential and provider failures',async()=>{for(const status of [401,402,403,500]){const api=createSonioxRelay({getKey:()=> 'secret',fetcher:async()=>Response.json({api_key:'secret'},{status})});await assert.rejects(api.session({},{id:'r'}),e=>!e.message.includes('secret')&&e.status>=400)}});
 test('Soniox previews replace non-final words and confirmed bilingual turns preserve token spacing',()=>{const s=harness(),a=s.api.accumulator((t,m)=>s.texts.push({t,m}),p=>s.previews.push(p));a.push({tokens:[token('老师',false)]});a.push({tokens:[token('老师你好',false)]});assert.equal(s.previews.at(-1).text,'老师你好');assert.equal(s.texts.length,0);a.push({tokens:[token('老师你好'),token('Olá, professor.',true,'translation'),token('<end>')]});assert.equal(s.texts[0].t,'老师你好');assert.equal(s.texts[0].m.translation,'Olá, professor.');a.push({tokens:[],finished:true});assert.equal(s.texts.length,1)});
 test('Soniox sends binary PCM and stop waits for final translated response and durable write',async()=>{const s=harness();await s.api.start({},s.config);const ws=s.sockets[0];assert.deepEqual(Array.from(ws.protocols),['soniox-api-key','temporary']);s.nodes[0].port.onmessage({data:new Float32Array(1600).fill(.2)});assert.ok(ws.sent[1] instanceof ArrayBuffer);let saved=false;s.config.text=async()=>{await tick();saved=true};const stopping=s.api.stop();await tick();assert.equal(ws.sent.at(-1),'');assert.equal(saved,false);ws.message({tokens:[token('你好'),token('Olá',true,'translation')],finished:true});await stopping;assert.equal(saved,true);assert.equal(ws.readyState,3)});
-test('Soniox balance failure keeps call stream untouched and exposes recovery',async()=>{const s=harness(),track={stop(){assert.fail('original audio must remain active')}};await s.api.start({getTracks:()=>[track]},s.config);s.sockets[0].message({error_code:402,error_type:'organization_balance_exhausted'});assert.match(s.gaps[0],/saldo/);await s.api.stop();assert.equal(s.sockets[0].readyState,3)});
+test('Soniox balance failure keeps call stream untouched and exposes recovery',async()=>{const s=harness(),track={stop(){assert.fail('original audio must remain active')}};await s.api.start({getTracks:()=>[track]},s.config);s.sockets[0].message({error_code:402,error_type:'organization_balance_exhausted'});assert.equal(s.gaps[0],'Parte da conversa ficou sem legendas.');assert.deepEqual(s.faults,['asr_balance']);assert.equal(s.diagnostics().lastFailure.code,'balance');assert.doesNotMatch([...s.statuses,...s.gaps].join(' '),/soniox|saldo|painel|limite|créditos/i);await s.api.stop();assert.equal(s.sockets[0].readyState,3)});
+test('credential failures use HTTP codes only and never expose account data in status, gaps or thrown errors',async()=>{
+ for(const [status,retry,diagnostic] of [[402,false,'asr_balance'],[403,false,'asr_error'],[429,true,'asr_error'],[503,true,'asr_error']]){
+  const s=harness(true);
+  let attempts=0;
+  s.config.session=async()=>{
+   attempts++;
+   // Deliberately misleading text must not control retries or diagnostics.
+   throw Object.assign(Error(retry?'saldo bloqueado, permissão negada SECRET':'request_timeout SECRET'),{status});
+  };
+  if(retry){
+   const result=await s.api.start({},s.config);
+   assert.equal(result.unavailable,true);
+   assert.deepEqual(s.gaps,['Parte da conversa ficou sem legendas.']);
+   await s.advance(2000);
+  }else{
+   await assert.rejects(s.api.start({},s.config),error=>error.status===status&&!error.retryable&&
+    error.message==='Legendas indisponíveis. Tente reconectar em instantes.');
+   await s.advance(60000);
+  }
+  assert.equal(attempts,retry?2:1);
+  assert.equal(s.faults[0],diagnostic);
+  assert.doesNotMatch(JSON.stringify([s.statuses,s.gaps,s.diagnostics().lastFailure]),/SECRET|saldo|request_timeout|permissão/i);
+  s.api.abort();
+ }
+});
+test('provider and browser exception text cannot reach the classroom, including after reconnect',async()=>{
+ const s=harness(true);
+ await s.api.start({},s.config);
+ assert.equal(s.statuses.at(-1),'Microfone ligado. Legendas e tradução ativadas.');
+ s.sockets[0].message({error_code:408,error_type:'request_timeout',error_message:'SECRET account'});
+ assert.deepEqual(s.faults,['asr_timeout']);
+ assert.equal(s.diagnostics().lastFailure.code,'timeout');
+ await s.advance(2000);
+ s.sockets[1].message({error_code:400,error_type:'SECRET internal_code',error_message:'SECRET'});
+ await s.advance(60000);
+ assert.equal(s.sockets.length,2);
+ assert.ok(s.gaps.every(g=>g==='Parte da conversa ficou sem legendas.'));
+ assert.doesNotMatch(JSON.stringify([s.gaps,s.statuses,s.diagnostics().lastFailure]),/SECRET|soniox|request_timeout|detector|internal_code/i);
+ s.api.abort();
+});
+test('a failed opening socket schedules one retry and one gap even when both error and close fire',async()=>{
+ const s=harness(true);
+ const started=s.api.start({},s.config);
+ await tick(); // The fake socket opens on the following tick.
+ assert.equal(s.sockets.length,1);
+ s.sockets[0].onerror();s.sockets[0].onclose();
+ assert.equal((await started).unavailable,true);
+ assert.deepEqual(s.faults,['asr_network']);
+ assert.equal(s.gaps.length,1);
+ await s.advance(2000);
+ assert.equal(s.sockets.length,2);
+ s.api.abort();
+});
+test('a failed final write is reported without the private exception message',async()=>{
+ const s=harness(true);
+ s.config.text=async()=>{throw Error('SECRET save error')};
+ await s.api.start({},s.config);
+ const stopping=s.api.stop();
+ s.sockets[0].message({tokens:[token('您好'),token('Olá',true,'translation')],finished:true});
+ await assert.rejects(stopping,error=>error.code==='incomplete'&&error.message==='Não foi possível confirmar a última fala.');
+ assert.equal(s.intervals.size,0);
+});
+
 test('Soniox no-translation mode confirms original on endpoint',()=>{const s=harness(),a=s.api.accumulator((t,m)=>s.texts.push({t,m}),()=>{},false);a.push({tokens:[token('Olá'),token('<end>')]});assert.equal(s.texts[0].t,'Olá')});
 
-test('stopping during temporary-key creation cancels startup before opening a paid audio stream',async()=>{const s=harness();let release;s.config.session=()=>new Promise(resolve=>release=resolve);const start=s.api.start({},s.config);await s.api.stop();release({url:'wss://example.test',apiKey:'temporary',target:'pt',config:{}});await assert.rejects(start,/cancelado/);assert.equal(s.sockets.length,0)});
+test('stopping during temporary-key creation cancels startup before opening a paid audio stream',async()=>{const s=harness();let release;s.config.session=()=>new Promise(resolve=>release=resolve);const start=s.api.start({},s.config);await s.api.stop();release({url:'wss://example.test',apiKey:'temporary',target:'pt',config:{}});await assert.rejects(start,error=>error.code==='cancelled');assert.equal(s.sockets.length,0)});
 
 test('Soniox keeps connection alive without inventing audio and clears heartbeat on stop',async()=>{
  const s=harness(true);await s.api.start({},s.config);const ws=s.sockets[0];await s.advance(5000);assert.equal(JSON.parse(ws.sent.at(-1)).type,'keepalive');assert.equal(ws.sent.filter(x=>x instanceof ArrayBuffer).length,0);const stopped=s.api.stop();ws.message({tokens:[],finished:true});await stopped;assert.equal(s.intervals.size,0);const n=ws.sent.length;await s.advance(30000);assert.equal(ws.sent.length,n);
@@ -26,14 +89,14 @@ test('stopping the microphone cancels a pending automatic reconnect',async()=>{
  const s=harness(true);await s.api.start({},s.config);s.sockets[0].message({error_code:408,error_type:'request_timeout'});await s.api.stop();await s.advance(10000);assert.equal(s.sockets.length,1);assert.equal(s.intervals.size,0);
 });
 test('stalled audio capture is detected before waiting indefinitely for provider timeout',async()=>{
- const s=harness(true);await s.api.start({},s.config);await s.advance(11000);assert.match(s.gaps[0],/captura de voz/);await s.advance(2000);assert.equal(s.sockets.length,2);s.api.abort();
+ const s=harness(true);await s.api.start({},s.config);await s.advance(11000);assert.equal(s.gaps[0],'Parte da conversa ficou sem legendas.');assert.ok(s.notes.includes('no_audio'));assert.equal(s.diagnostics().lastFailure.code,'stalled');await s.advance(2000);assert.equal(s.sockets.length,2);s.api.abort();
 });
 
 test('audio capture primed by the microphone click is reused after the credential request',async()=>{
  const s=harness(true);s.api.prepareCapture();assert.equal(s.contexts.length,1);assert.equal(s.contexts[0].state,'running');s.api.abort({keepPrepared:true});await s.api.start({},s.config);assert.equal(s.contexts.length,1);s.api.abort();assert.equal(s.contexts[0].state,'closed');
 });
 test('a browser that never resumes caption audio fails visibly within five seconds instead of hanging silently',async()=>{
- const s=harness(true);s.blockResume();const started=s.api.start({},s.config);const checked=assert.rejects(started,/navegador pausou/);await tick();await tick();await s.advance(5000);await checked;assert.equal(s.contexts[0].state,'closed');assert.equal(s.sockets[0].readyState,3);assert.equal(s.intervals.size,0);s.blockResume(false);await s.api.start({},s.config);s.api.abort();
+ const s=harness(true);s.blockResume();const started=s.api.start({},s.config);const checked=assert.rejects(started,error=>error.code==='paused'&&error.message.includes('Reconectar legendas'));await tick();await tick();await s.advance(5000);await checked;assert.equal(s.contexts[0].state,'closed');assert.equal(s.sockets[0].readyState,3);assert.equal(s.intervals.size,0);s.blockResume(false);await s.api.start({},s.config);s.api.abort();
 });
 
 

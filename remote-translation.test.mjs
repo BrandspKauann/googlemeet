@@ -59,7 +59,7 @@ test('empty server response is rejected without replacing original text',async()
   const s=setup(),r=record();s.context.records.set(r.data.id,r);s.context.api=async()=>({text:'  '});
   await s.context.queueTranslation(r);
   assert.equal(r.translations.pt,undefined);assert.equal(s.captions.at(-1)[1],r.data.text);
-  assert.match(s.element('translationStatus').textContent,/não retornou a tradução/);
+  assert.equal(s.element('translationStatus').textContent,'Tradução indisponível · original preservado');
 });
 
 

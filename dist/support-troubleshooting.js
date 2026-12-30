@@ -134,7 +134,7 @@ window.supportTroubleshooting = [
         title: ['A imagem trava com o filtro ou fica toda desfocada', '打开美颜后画面卡顿，或整个画面都模糊了'],
         steps: [
           ['Abra **Filtros** e desligue **Filtro de beleza**. Antes de desativar **Desfocar fundo**, confira o que ficará visível atrás de você.', '打开**美颜**并关闭**美颜滤镜**。关闭**背景虚化**前，先看一下身后有哪些东西会出现在画面里。'],
-          ['Teste a câmera sem efeitos. Se ainda travar, escolha **HD · automático** em **Qualidade da câmera**, em **Áudio e vídeo**.', '先测试原始画面。如果仍然卡顿，请在**音频和视频**的**摄像头画质**中选择**高清 · 自动**。'],
+          ['Se o filtro falhar, escolha **Tentar novamente** ou **Continuar sem filtro**. Se a câmera ainda travar, use **HD · automático** em **Áudio e vídeo**.', '如果美颜无法开启，请选择**重试**或**暂不使用美颜**。如果摄像头画面仍然卡顿，请在**音频和视频**中选择**高清 · 自动**。'],
           ['Quando a imagem estabilizar, ligue um efeito por vez para descobrir qual causa a lentidão.', '画面稳定后，每次只打开一种效果，看看是哪一种导致卡顿。']
         ],
         tip: ['**Ver original** só muda a sua prévia. Para retirar o efeito que o aluno vê, desligue **Filtro de beleza**.', '**查看原图**只会改变您的预览。要让学生看到原始画面，请关闭**美颜滤镜**。'],
@@ -355,6 +355,17 @@ window.supportTroubleshooting = [
         tip: ['Os idiomas são definidos ao criar a sala. Mudar o idioma dos menus só altera a interface.', '对话语言在创建课堂时确定。切换菜单语言只会改变界面显示。'],
         keywords: 'mandarim português inglês idioma invertido chinês tradução errada 语言 反了 中文 葡语 英语',
         action: 'chat'
+      },
+      {
+        title: ['O vídeo está tocando e o aluno não vê as legendas', '视频在播放，但学生看不到视频字幕'],
+        steps: [
+          ['Em **Configurações**, confira **Quem pode ver a tradução?**. Escolha **Todos os participantes** se quiser exibir a tradução para os alunos.', '在**设置**中查看**谁可以查看翻译？**。如果希望学生看到译文，请选择**所有参与者**。'],
+          ['No menu **•••** acima da apresentação, marque **Legendas do vídeo**. Reproduza um trecho com fala em mandarim.', '点击画面上方的 **•••**，勾选**视频字幕**，然后播放一段含有普通话对白的视频。'],
+          ['Ao compartilhar a tela, confira se o aluno ouve o vídeo. Se o som do vídeo não estiver sendo enviado, pare e compartilhe novamente com **Compartilhar áudio** marcado.', '共享屏幕时，请确认学生能否听到视频声音。若未共享声音，请停止共享，勾选**共享音频**后重新共享。']
+        ],
+        tip: ['Se a janela não oferecer áudio, compartilhe a aba do navegador com som ou abra o arquivo em **Materiais**.', '如果窗口没有共享音频的选项，可以改为共享带声音的浏览器标签页，或直接在**教学材料**中打开视频。'],
+        action: 'settings',
+        keywords: 'sem tradução do vídeo mandarim som tela PPTX MP4 vídeo legenda chinês 共享音频 中文 视频字幕 字幕不显示'
       },
       {
         title: ['As legendas pararam ou só aparece o original', '字幕停止更新，或只显示原文'],

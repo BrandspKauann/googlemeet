@@ -47,7 +47,6 @@
 #meeting #beautyDialog .filter-heading button{border-radius:50%;width:32px;height:32px;flex:none;color:var(--fx-muted)}
 #meeting #beautyDialog .filter-heading button#closeBeauty{background:#f4f4fa}
 #meeting #beautyDialog #beautySupport[aria-expanded=true]{background:var(--fx-tint);color:var(--fx-accent)}
-#meeting #beautyDialog #beautySupport path{stroke-width:3.6}
 #meeting #beautyDialog .filter-scroll {
   flex:1;min-height:0;display:flex;flex-direction:column;gap:11px;
   overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;
@@ -127,7 +126,9 @@
   font-size:13px;line-height:1.45;color:var(--fx-muted);overflow-wrap:anywhere
 }
 #meeting #beautyDialog #beautyStatus{font-weight:600;color:var(--fx-ink)}
-#meeting #beautyDialog #beautyTools button{font-size:12px;border:1px solid var(--fx-border);border-radius:12px;padding:7px 11px;color:var(--fx-accent);background:white;white-space:normal}
+#meeting #beautyDialog #beautyTools button{flex:auto;min-height:38px;font-size:13px;font-weight:600;border:1px solid var(--fx-border);border-radius:12px;padding:8px 10px;color:var(--fx-accent);background:white;white-space:normal}
+#meeting #beautyDialog #beautyTools #beautyRetry{background:var(--fx-accent);color:white}
+#meeting #beautyDialog #beautyTools:has(#beautyRetry:not([hidden])) .beauty-privacy{display:none}
 #meeting #selfTile #beautyPresetTag{
   position:absolute;top:16px;left:16px;bottom:auto;right:auto;
   display:flex;align-items:center;justify-content:center;gap:7px;

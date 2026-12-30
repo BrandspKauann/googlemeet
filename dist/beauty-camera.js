@@ -14,17 +14,15 @@
   dialog.innerHTML=`
     <div class="filter-heading">
       ${sparkle}<h2 id="beautyTitle">Filtros da câmera</h2>
-      <button type="button" aria-label="Recursos e diagnóstico" title="Recursos e diagnóstico" id="beautySupport" aria-expanded="false" aria-controls="beautyTools">${icon('M5 12h.1M12 12h.1M19 12h.1',22)}</button>
+      <button type="button" aria-label="Sobre o filtro" title="Sobre o filtro" id="beautySupport" aria-expanded="false" aria-controls="beautyTools">${icon('M12 11v5m0-9v.2M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0',20)}</button>
       <button type="button" aria-label="Fechar ajustes de beleza" id="closeBeauty">${icon('m6 6 12 12M18 6 6 18')}</button>
     </div>
     <div class="filter-scroll" id="beautyScroll">
       <div id="beautyTools" hidden>
         <p class="beauty-privacy">O filtro é processado neste dispositivo. A outra pessoa vê o efeito, inclusive quando você compara com o original.</p>
         <p id="beautyStatus" role="status">Porcelana ativado. Ligue a câmera para aplicar o filtro.</p>
-        <button type="button" id="beautyDownload">Baixar recursos do filtro</button>
-        <button type="button" id="beautyRetry" hidden>Tentar ativar novamente</button>
-        <button type="button" id="beautyReinstall">Reinstalar filtro</button>
-        <button type="button" id="beautyDiagnostics">Copiar diagnóstico</button>
+        <button type="button" id="beautyRetry" hidden>Tentar novamente</button>
+        <button type="button" id="beautySkip" hidden>Continuar sem filtro</button>
       </div>
       <div class="filter-preview" id="beautyInset" hidden>
         <video id="beautyInsetVideo" autoplay muted playsinline></video>
@@ -35,7 +33,7 @@
       <div class="filter-presets" role="group" aria-label="Estilos de beleza">
         <button type="button" data-beauty-preset="porcelain">Porcelana</button>
         <button type="button" data-beauty-preset="natural">Natural</button>
-        <button type="button" data-beauty-preset="douyin">Douyin</button>
+        <button type="button" data-beauty-preset="douyin">Radiante</button>
       </div>
       <div id="beautySliders"></div>
       <div id="beautyBlur"></div>
@@ -59,10 +57,10 @@
   original.innerHTML='<video id="beautyPreview" autoplay muted playsinline></video><span id="beautyPreviewLabel">Somente você vê o original.</span>';
   el('selfTile').append(original,tag);
   const controls=[['smooth','Suavizar pele'],['bright','Luminosidade'],['slim','Contorno do rosto'],['eyes','Realçar olhos'],['blush','Tom rosado'],['lipstick','Batom suave'],['nose','Contorno do nariz']];
-  const labels={porcelain:'Porcelana',natural:'Natural',douyin:'Douyin',custom:'Personalizado'};
+  const labels={porcelain:'Porcelana',natural:'Natural',douyin:'Radiante',custom:'Personalizado'};
   const base={texture:72,even:12,radius:35,sharpen:16,eyeBright:8,underEye:8,warmth:2,vibrance:3,contrast:0,glow:0,vignette:0,grain:0,slim:0,eyes:0,nose:0,chin:0,lips:0};
   const presets={natural:{...base,smooth:22,bright:5,blush:6,lipstick:0},douyin:{...base,smooth:40,bright:12,blush:16,lipstick:14},porcelain:{...base,smooth:45,bright:10,blush:12,lipstick:10,slim:12,eyes:10}};
-  let values={...presets.porcelain},preset='porcelain',enabled=true,teacher=false,raw=null,onStream=null,pipeline=null,generation=0,comparing=false,preparation,configuredRoom,reinstalling=false,applying=0;
+  let values={...presets.porcelain},preset='porcelain',enabled=true,teacher=false,raw=null,onStream=null,pipeline=null,generation=0,comparing=false,preparation,configuredRoom,applying=0,filterFailed=false;
   let preferenceKey='';
   function safeValues(saved){const next={...presets.porcelain};for(const key of Object.keys(next)){const number=Number(saved?.[key]);if(Number.isFinite(number))next[key]=Math.max(0,Math.min(100,number));}for(const key of ['slim','eyes','nose','chin','lips'])next[key]=0;return next;}
   function remember(){if(!preferenceKey)return;try{sessionStorage.setItem(preferenceKey,JSON.stringify({enabled,preset,values:safeValues(values)}));}catch{}}
@@ -79,9 +77,9 @@
     row.append(input);el('beautySliders').append(row);
   }
   function sync(){
-    el('beautyEnabled').disabled=reinstalling||applying>0;
-    el('beautyReinstall').disabled=reinstalling;
-    el('beautyRetry').hidden=enabled||!raw;
+    el('beautyEnabled').disabled=applying>0;
+    el('beautyRetry').hidden=el('beautySkip').hidden=!filterFailed||enabled||!raw;
+    el('beautyRetry').disabled=applying>0;
     pipeline?.setValues?.({...values});
     el('beautyEnabled').checked=enabled;
     button.setAttribute('aria-pressed',String(enabled));
@@ -92,7 +90,7 @@
       el('beauty-value-'+key).value=values[key]+'%';
     }
     for(const b of dialog.querySelectorAll('[data-beauty-preset]')){
-      b.disabled=reinstalling;
+      b.disabled=applying>0;
       b.setAttribute('aria-pressed',String(enabled&&b.dataset.beautyPreset===preset));
     }
     preview();
@@ -152,16 +150,9 @@
   if(window.MutationObserver)new MutationObserver(()=>{
     if(!dialog.hidden)preview();
   }).observe(el('meeting'),{attributes:true,attributeFilter:['class']});
-  const status=text=>{const clean=text.replaceAll('OpenMakeupSDK','filtro de beleza').replaceAll('GPUPixel','filtro de beleza');if(el('beautyStatus').textContent!==clean)el('beautyStatus').textContent=clean;};
-  el('beautyReinstall').onclick=async()=>{
-    if(reinstalling)return;reinstalling=true;enabled=false;comparing=false;sync();
-    try{await apply();status('Limpando os recursos antigos do filtro…');const {resetBeautyResources,downloadBeauty}=await import('/beauty-cache.js?v=20261118-face1');await resetBeautyResources();await downloadBeauty(percent=>status('Reinstalando filtro: '+percent+'%'));enabled=true;await apply();}
-    catch(error){status(error.message+' Sua câmera continua sem efeito.');}
-    finally{reinstalling=false;sync();}
-  };
-  el('beautyDiagnostics').onclick=async()=>{const b=el('beautyDiagnostics');try{await navigator.clipboard.writeText(JSON.stringify(window.beautyDiagnostics?.()||{status:el('beautyStatus').textContent},null,2));b.textContent='Diagnóstico copiado';setTimeout(()=>b.textContent='Copiar diagnóstico',1800);}catch{status('Não foi possível copiar o diagnóstico.');}};
-  el('beautyRetry').onclick=()=>{enabled=true;comparing=false;apply()};
-  el('beautyDownload').onclick=async()=>{const b=el('beautyDownload');b.disabled=true;try{status('Baixando recursos do filtro…');const {downloadBeauty}=await import('/beauty-cache.js?v=20261118-face1');await downloadBeauty(percent=>status('Baixando recursos do filtro: '+percent+'%'));status('Recursos baixados. Ligue a câmera ou clique em Tentar ativar novamente.');}catch(error){status(error.message)}finally{b.disabled=false}};
+  const status=text=>{if(el('beautyStatus').textContent!==text)el('beautyStatus').textContent=text;};
+  el('beautyRetry').onclick=()=>{enabled=true;comparing=false;apply();};
+  el('beautySkip').onclick=()=>{filterFailed=false;status('Filtro de beleza desativado.');support(false);sync();setPanel(false);};
   tag.onclick=button.onclick=()=>setPanel(dialog.hidden);
   el('beautyDone').onclick=el('closeBeauty').onclick=()=>setPanel(false);
   el('beautySupport').onclick=()=>support(el('beautyTools').hidden);
@@ -181,14 +172,26 @@
   };
   async function createPipeline(input,ticket){
     preparation?.abort();const controller=new AbortController();preparation=controller;
-    return window.createBeauty(input,{...values},status,error=>{if(ticket===generation)recover(error)},()=>ticket!==generation,controller.signal);
+    return window.createBeauty(input,{...values},status,()=>{if(ticket===generation)recover()},()=>ticket!==generation,controller.signal);
   }
-  async function recover(error){const original=raw,old=pipeline;pipeline=null;generation++;enabled=false;try{if(original&&onStream)await onStream(original)}catch{}finally{preparation?.abort();old?.stop();comparing=false;sync();support(true);status((error.message||'Filtro indisponível.')+' Sua câmera continua sem efeito.')}}
-  async function apply(){if(pipeline&&enabled&&raw&&teacher)return;const ticket=++generation;applying++;el('beautyEnabled').disabled=true;try{
-    if(!enabled||!raw||!teacher){preparation?.abort();const old=pipeline;pipeline=null;if(old&&raw&&onStream)await onStream(raw);old?.stop();if(ticket===generation)status(enabled?'Efeito selecionado. Ligue a câmera para aplicar.':'Desligado. Sua câmera continua original.');return}
+  async function recover(){
+    const original=raw,old=pipeline,ticket=++generation;
+    pipeline=null;enabled=false;comparing=false;
+    preparation?.abort();
+    window.classDiagnostics?.fault?.('camera_error');
+    try{if(original&&onStream)await onStream(original);}catch{}finally{old?.stop();}
+    if(ticket!==generation||!raw)return;
+    filterFailed=true;
+    sync();support(true);
+    status('Não foi possível aplicar o filtro. Tente novamente ou continue a aula sem ele.');
+  }
+  async function apply(){if(pipeline&&enabled&&raw&&teacher)return;
+    if(filterFailed){filterFailed=false;support(false);}
+    const ticket=++generation;applying++;el('beautyEnabled').disabled=true;try{
+    if(!enabled||!raw||!teacher){preparation?.abort();const old=pipeline;pipeline=null;if(old&&raw&&onStream)await onStream(raw);old?.stop();if(ticket===generation)status(enabled?'Efeito selecionado. Ligue a câmera para aplicar.':'Filtro de beleza desativado.');return}
     if(pipeline)return;
     status('Preparando efeito de beleza… Sua câmera original continua na chamada.');const next=await createPipeline(raw,ticket);if(!next)return;if(ticket!==generation){next.stop();return}pipeline=next;if(onStream)await onStream(next.stream);
-  }catch(error){if(ticket===generation)await recover(error)}finally{applying--;sync()}}
+  }catch(error){if(ticket===generation)await recover()}finally{applying--;sync()}}
   window.beautyCamera={
     configure(state){
       teacher=state.you.status==='accepted';
@@ -209,8 +212,8 @@
     },
     detach(){
       generation++;preparation?.abort();preparation=null;pipeline?.stop();pipeline=null;
-      raw=null;onStream=null;comparing=false;el('beautyEnabled').disabled=false;
-      preview();status(enabled?'Efeito selecionado. Ligue a câmera para aplicar.':'Desligado. Sua câmera continua original.');
+      raw=null;onStream=null;comparing=false;filterFailed=false;support(false);sync();
+      preview();status(enabled?'Efeito selecionado. Ligue a câmera para aplicar.':'Filtro de beleza desativado.');
     },
     refreshPreview:preview,
     closePanel(){setPanel(false)},

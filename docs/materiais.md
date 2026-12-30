@@ -2,6 +2,12 @@
 
 ## Para a professora
 
+**Legendas sobre o vídeo** — Escolha o idioma do aluno ao criar a sala. Em **Configurações → Quem pode ver a tradução?**, escolha **Todos os participantes**. Ao reproduzir um vídeo em mandarim, a tradução aparece sobre a imagem e a fala original vem logo abaixo. O microfone pode ficar desligado.
+
+Isso vale para vídeos avulsos, vídeos incorporados ao PPTX e compartilhamentos com áudio. Ao compartilhar uma aba, janela ou tela, marque **Compartilhar áudio** quando o navegador oferecer essa opção. O reconhecimento recebe todo o som compartilhado, então prefira a aba do vídeo. Se a janela não oferecer áudio, use **Materiais → Apresentar vídeo**.
+
+Para desligar só as legendas do vídeo, abra **••• → Legendas do vídeo**. Em **Somente a professora**, as legendas ficam privadas. Em **Ninguém**, o reconhecimento fica desligado. As legendas do vídeo são temporárias e não entram no histórico de falas.
+
 **Vídeo avulso** — Em **Materiais → Apresentar vídeo**, escolha um arquivo MP4, M4V ou WebM de até 200 MB. O navegador verifica se consegue abrir o vídeo antes de trocar o material atual. Aguarde **Vídeo pronto para todos** e use o player para reproduzir, pausar ou avançar para toda a turma. Cada aluno recebe uma cópia temporária do vídeo por WebRTC. Se precisar, o aluno pode clicar em **Ativar som do vídeo**. Para encerrar, clique em **Parar apresentação**.
 
 **Compartilhamento ao vivo** — Ao compartilhar uma aba, janela ou tela, o site solicita 30 quadros por segundo e prioriza o movimento. A taxa real depende da fonte, do aparelho e da conexão. Quem apresenta pode desmarcar **Priorizar vídeo fluido** no menu **•••** para favorecer a leitura de detalhes. Para compartilhar som, habilite o áudio no seletor do navegador.

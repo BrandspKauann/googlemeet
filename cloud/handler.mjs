@@ -87,6 +87,9 @@ export function createCloudHandler(dbProvider,{configured=true,push=null,asrRela
    }
    const token=bearer;if(!token)fail(401,'Entrada não autorizada.');let member=(await query('SELECT * FROM ag_participants WHERE room_id=$1 AND token_hash=$2',[roomId,hash(token)]))[0];if(!member)fail(401,'Entrada não autorizada.');
    const accepted=()=>{if(member.status!=='accepted')fail(403,'Aguarde a aprovação da professora.')};const teacher=()=>{accepted();if(member.role!=='teacher')fail(403,'Somente a professora pode realizar esta ação.')};
+   // A room membership never grants access to operator billing. Reject legacy
+   // clients before refreshing their presence or contacting a paid service.
+   if(action==='usage')fail(req.method==='GET'?403:405,'Consulta indisponível na sala.');
    if(action==='ice'){
     accepted();
     if(req.method!=='POST'||room.ended_at||room.end_requested_at||!managedTurnEnabled())fail(403,'TURN indisponível.');
@@ -124,10 +127,6 @@ export function createCloudHandler(dbProvider,{configured=true,push=null,asrRela
     else rows=await query(`SELECT t.*,p.name,p.language FROM ag_transcripts t JOIN ag_participants p ON p.id=t.member_id WHERE t.room_id=$1${scope} AND t.seq>$2::bigint ORDER BY t.seq LIMIT 100`,[roomId,after]);
     send({records:rows.map(transcriptRow),cursor:rows.at(-1)?String(rows.at(-1).seq):after,more:rows.length===100});return;
    }
-   if(action==='usage'){
-    if(req.method!=='GET')fail(405,'Método não permitido.');teacher();
-    send(typeof sonioxRelay.usage==='function'?await sonioxRelay.usage(room):{available:false,estimated:true});return;
-   }
    if(action==='lesson'){
     if(req.method!=='POST')fail(405,'Método não permitido.');teacher();if(room.ended_at||room.end_requested_at)fail(409,'Reunião encerrada ou encerrando.');
     const patch=await body(req);let updated=false;
@@ -141,11 +140,22 @@ export function createCloudHandler(dbProvider,{configured=true,push=null,asrRela
     if(!updated)fail(409,'A configuração mudou em outra janela. Tente novamente.');
     await event(roomId,'lesson');send(await roomState(roomId,member.id));return;
    }
-   if(action==='soniox'){
+   if(action==='soniox'||action==='videovoice'){
     if(req.method!=='POST')fail(405,'Método não permitido.');accepted();if(room.ended_at||room.end_requested_at)fail(409,'Reunião encerrada ou encerrando.');
     if(!lessonSettings(room.lesson_settings).captionsEnabled)fail(403,'A professora desativou a transcrição e a tradução nesta aula.');
-    const rate=(await query("INSERT INTO ag_rate_limits(key,window_start,count) VALUES($1,now(),1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN 1 ELSE ag_rate_limits.count+1 END,window_start=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN now() ELSE ag_rate_limits.window_start END RETURNING count",[hash('soniox:'+member.id)]))[0];if(rate.count>4)fail(429,'Aguarde um momento antes de reconectar as legendas.');
-    const host=(await query("SELECT language FROM ag_participants WHERE room_id=$1 AND role='teacher' LIMIT 1",[roomId]))[0];send(await sonioxRelay.session(member,{...room,teacher_language:host?.language||'pt'}));return;
+    const video=action==='videovoice';
+    if(video){
+     teacher();
+     const {shareKey}=await body(req);
+     if(!member.media?.screen||!shareKey||shareKey!==member.media.shareKey)
+      fail(409,'A apresentação mudou. Aguarde a atualização da sala.');
+     // The focus field outlives a stopped share. Only a live, accepted
+     // student's active presentation can supersede the teacher's own one.
+     if(member.media.focus&&(await query("SELECT 1 FROM ag_participants WHERE room_id=$1 AND role='student' AND online AND status='accepted' AND media->>'screen'='true' AND id||':'||(media->>'shareKey')=$2 LIMIT 1",[roomId,member.media.focus])).length)
+      fail(409,'A apresentação mudou. Aguarde a atualização da sala.');
+    }
+    const rate=(await query("INSERT INTO ag_rate_limits(key,window_start,count) VALUES($1,now(),1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN 1 ELSE ag_rate_limits.count+1 END,window_start=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN now() ELSE ag_rate_limits.window_start END RETURNING count",[hash(action+':'+member.id)]))[0];if(rate.count>(video?12:4))fail(429,'Aguarde um momento antes de reconectar as legendas.');
+    const host=(await query("SELECT language FROM ag_participants WHERE room_id=$1 AND role='teacher' LIMIT 1",[roomId]))[0];send(await sonioxRelay.session(member,{...room,teacher_language:host?.language||'pt'},{video}));return;
    }
    if(action==='asr'){
     if(req.method!=='POST')fail(405,'Método não permitido.');accepted();if(room.ended_at)fail(409,'Reunião encerrada.');
@@ -218,6 +228,6 @@ export function createCloudHandler(dbProvider,{configured=true,push=null,asrRela
    if(action==='end'){teacher();if(room.end_requested_at){send(await roomState(roomId,member.id));return}await query('UPDATE ag_participants SET flushed=CASE WHEN id=$2 THEN true ELSE NOT COALESCE((media->>\'microphone\')::boolean,false) END WHERE room_id=$1',[roomId,member.id]);await query("UPDATE ag_rooms SET end_requested_at=COALESCE(end_requested_at,now()),end_deadline=COALESCE(end_deadline,now()+interval '7 minutes') WHERE id=$1",[roomId]);await event(roomId,'ending');send(await roomState(roomId,member.id));return}
    if(action==='signal'){const target=(await query("SELECT * FROM ag_participants WHERE room_id=$1 AND id=$2 AND status='accepted' AND online AND last_seen>now()-interval '45 seconds'",[roomId,b.to]))[0];if(!target)fail(404,'Participante desconectado.');if(!['offer','answer','ice','restart'].includes(b.type)||JSON.stringify(b.payload).length>30000)fail(400,'Sinal inválido.');await event(roomId,'signal',{from:member.id,fromGeneration:member.generation,toGeneration:target.generation,type:b.type,payload:b.payload},target.id);send({ok:true});return}
    fail(404,'Ação não encontrada.');
-  }catch(error){send({error:error.status?error.message:'Não foi possível acessar o banco. Verifique a configuração e a migração.'},error.status||503)}
+  }catch(error){send({error:error.status?error.message:'Não foi possível concluir a operação. Tente novamente.'},error.status||503)}
  };
 }

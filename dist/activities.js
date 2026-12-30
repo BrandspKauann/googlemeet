@@ -49,7 +49,7 @@
   const movie=make('input');movie.type='file';movie.id='lessonVideoFile';movie.accept='.mp4,.m4v,.webm';movie.hidden=true;
   const movieButton=btn(tr('Apresentar vídeo','播放视频'),()=>movie.click());
   movieButton.id='presentVideo';
-  const formats=make('small',tr('MP4, M4V ou WebM · até 200 MB. Os participantes recebem uma cópia temporária dos vídeos, inclusive os do PPTX.','支持 MP4、M4V 或 WebM，最大 200 MB。参与者会收到视频的临时副本，包括 PPTX 中的视频。'));
+  const formats=make('small',tr('MP4, M4V ou WebM · até 200 MB. Os participantes recebem uma cópia temporária dos vídeos, inclusive os do PPTX. As legendas usam o áudio do vídeo quando ativas.','支持 MP4、M4V 或 WebM，最大 200 MB。参与者会收到视频的临时副本，包括 PPTX 中的视频。开启视频字幕后会处理视频中的音频。'));
   const result=make('small');result.id='videoImportStatus';result.setAttribute('role','status');
   movie.onchange=async()=>{
    const video=movie.files[0];movie.value='';

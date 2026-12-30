@@ -7,6 +7,74 @@
 
   const signOut = $('signOut');
   const createRoom = $('createForm').querySelector('.create-room');
+  const language = $('teacherLanguage'), target = $('targetLanguage');
+  const text = (pt, zh) => document.documentElement.lang.startsWith('zh') ? zh : pt;
+  const lastPair = document.createElement('button');
+  lastPair.id = 'lastLessonLanguages';
+  lastPair.type = 'button';
+  lastPair.hidden = true;
+  lastPair.dataset.userContent = 'true';
+  language.closest('fieldset').append(lastPair);
+  let accountKey, previousPair, edited = false;
+  const validPair = pair => Array.isArray(pair) && pair.length === 2 &&
+    [language, target].every((field, i) => [...field.options].some(option => option.value === pair[i]));
+  function updateLastPair() {
+    lastPair.hidden = !previousPair;
+    if (!previousPair) return;
+    lastPair.disabled = previousPair[0] === language.value && previousPair[1] === target.value;
+    lastPair.textContent = lastPair.disabled ? text('Idiomas da última aula aplicados', '已沿用上次的课堂语言') :
+      text('Repetir idiomas da última aula', '使用上次的课堂语言');
+  }
+  function applyPair(pair) {
+    [language.value, target.value] = pair;
+    $('yueHint').hidden = !pair.includes('yue');
+    updateLastPair();
+  }
+  const defaults = () => document.documentElement.lang.startsWith('zh') ? ['zh', 'pt'] : ['pt', 'zh'];
+  lastPair.onclick = () => { if (previousPair) applyPair(previousPair); };
+  for (const field of [language, target]) field.addEventListener('change', () => {
+    edited = true;
+    updateLastPair();
+  });
+  new MutationObserver(() => {
+    if (!edited && !previousPair) applyPair(defaults());
+    else updateLastPair();
+  }).observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
+  async function keyFor(email) {
+    if (!email) return null;
+    try {
+      const input = new TextEncoder().encode('aula:languages:' + email.trim().toLowerCase());
+      const digest = await crypto.subtle.digest('SHA-256', input);
+      return 'aula:languages:' + [...new Uint8Array(digest)].map(n => n.toString(16).padStart(2, '0')).join('');
+    } catch { return null; }
+  }
+  // Save only the language pair after a successful creation. This never contains a
+  // participant's name, the title, credentials or a link to the previous classroom.
+  window.lessonPreferences = {
+    async signIn(email) {
+      edited = false;
+      previousPair = null;
+      applyPair(defaults());
+      const pending = accountKey = keyFor(email);
+      const key = await pending;
+      if (!key || pending !== accountKey) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (validPair(saved)) {
+          previousPair = saved;
+          if (!edited) applyPair(saved);
+          else updateLastPair();
+        }
+      } catch { /* Private browsing may disallow storage. */ }
+    },
+    async remember() {
+      const pair = [language.value, target.value];
+      const key = await accountKey;
+      if (key && validPair(pair)) {
+        try { localStorage.setItem(key, JSON.stringify(pair)); } catch { /* Optional. */ }
+      }
+    }
+  };
   signOut.onclick = async () => {
     if (createRoom.disabled || signOut.disabled) return;
     signOut.disabled = createRoom.disabled = true;
@@ -58,9 +126,17 @@
     swap.disabled = true;
     await busy(submit, async () => {
       try {
-        signedIn(await api('auth', data, true));
+        const user = await api('auth', data, true);
+        signedIn({...user, email: data.email});
       } catch (error) {
-        $('accessError').textContent = error.message;
+        const messages = {
+          400: 'Use e-mail válido e senha de 8 a 200 caracteres.',
+          401: 'E-mail ou senha incorretos.',
+          403: data.mode === 'register' ? 'Código de convite inválido.' : null,
+          409: 'Esta conta já existe. Use Entrar.',
+          429: 'Muitas tentativas. Aguarde um minuto.'
+        };
+        $('accessError').textContent = messages[error.status] || text('Não foi possível acessar sua conta agora. Tente novamente.', '暂时无法访问您的账号，请稍后重试。');
         if (error.status === 403 && data.mode === 'register') invite.select();
       } finally {
         swap.disabled = false;

@@ -68,6 +68,7 @@
   updateStatus();
  }
  function cleanPlayers(){
+  if(players.length)window.videoCaptions?.resetClip();
   for(const s of players){
    s.disposed=true;
    const v=s.video;
@@ -174,7 +175,7 @@
   const nodes=clips.map((clip,i)=>{
    const box=make('div','slide-movie-box'),note=make('span','slide-movie-note'),sound=make('button','slide-movie-sound');
    sound.type='button';sound.hidden=true;
-   box.dataset.owner=teacher?'teacher':'student';
+   box.dataset.owner=teacher?'teacher':'student';box.dataset.clip=visit+'-'+i;
    Object.assign(box.style,{left:clip.x*100+'%',top:clip.y*100+'%',width:clip.width*100+'%',height:clip.height*100+'%'});
    note.textContent=tr('Preparando vídeo…','正在加载视频…');
    for(const type of ['pointerdown','keydown','dblclick','click'])box.addEventListener(type,e=>e.stopPropagation());

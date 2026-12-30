@@ -4,7 +4,7 @@ export function createSonioxRelay({getKey=()=>process.env.SONIOX_API_KEY,fetcher
  const configured=()=>!!getKey();
  const usageCache=new Map();
  async function usage(room){
-  if(!configured())fail(503,'Soniox não configurada.');
+  if(!configured())fail(503,'As legendas estão indisponíveis no momento.');
   if(!room||typeof room.id!=='string'||!/^[a-f0-9]{48}$/.test(room.id))fail(400,'Sala inválida para consultar consumo.');
   const previous=usageCache.get(room.id);if(previous&&Date.now()-previous.at<30000)return previous.value;
   const now=Date.now(),deadline=Date.now()+12000,earliest=Math.max(now-30*86400000,new Date(room.started_at||now).getTime());
@@ -21,13 +21,21 @@ export function createSonioxRelay({getKey=()=>process.env.SONIOX_API_KEY,fetcher
   const value={available:true,currency:'USD',costUsd:Math.round(costUsd*1e10)/1e10,audioMs,sessions,finalizedOnly:true,partial:!!cursor||new Date(room.started_at).getTime()<earliest,checkedAt:new Date(now).toISOString()};
   if(usageCache.size>=100)usageCache.delete(usageCache.keys().next().value);usageCache.set(room.id,{at:now,value});return value;
  }
- async function session(member,room){
+ async function session(member,room,{video=false}={}){
+  if(video&&member.role!=='teacher')fail(403,'Somente quem conduz a aula pode ativar as legendas do vídeo.');
   const destination=member.role==='teacher'?room.student_language:room.teacher_language;if(!supportedLanguage(member.language)||destination&&!supportedLanguage(destination))fail(400,'Idioma de tradução não suportado.');
-  if(!configured())fail(503,'Soniox não configurada.');
-  let response;try{response=await fetcher('https://api.soniox.com/v1/auth/temporary-api-key',{method:'POST',headers:{Authorization:'Bearer '+getKey(),'Content-Type':'application/json'},body:JSON.stringify({usage_type:'transcribe_websocket',expires_in_seconds:60,single_use:true,max_session_duration_seconds:7200,client_reference_id:'aula:'+room.id+':'+member.id}),signal:AbortSignal.timeout(10000)});}catch{fail(503,'Não foi possível conectar à Soniox. Tente novamente.');}
-  if(!response.ok){if(response.status===402)fail(402,'Adicione créditos à conta Soniox para ativar as legendas.');fail(503,'A Soniox não autorizou o reconhecimento. Verifique a chave e suas permissões.');}
-  const data=await response.json();if(typeof data.api_key!=='string')fail(502,'Credencial temporária inválida.');
+  if(!configured())fail(503,'As legendas estão indisponíveis no momento.');
+  let response;try{response=await fetcher('https://api.soniox.com/v1/auth/temporary-api-key',{method:'POST',headers:{Authorization:'Bearer '+getKey(),'Content-Type':'application/json'},body:JSON.stringify({usage_type:'transcribe_websocket',expires_in_seconds:60,single_use:true,max_session_duration_seconds:7200,client_reference_id:'aula:'+room.id+':'+member.id}),signal:AbortSignal.timeout(10000)});}catch{fail(503,'Não foi possível conectar as legendas. Tente novamente.');}
+  if(!response.ok){if(response.status===402)fail(402,'Legendas temporariamente indisponíveis. A chamada continua.');fail(503,'Não foi possível iniciar as legendas. Tente novamente.');}
+  const data=await response.json();if(typeof data.api_key!=='string')fail(502,'Não foi possível iniciar as legendas. Tente novamente.');
   const target=member.role==='teacher'?room.student_language:room.teacher_language;const sourceCode=sonioxLanguage(member.language),targetCode=sonioxLanguage(target);
+  if(video){
+   const hints=[...new Set(['zh',sourceCode])];
+   return {apiKey:data.api_key,expiresAt:data.expires_at,url:'wss://stt-rt.soniox.com/transcribe-websocket',target:target||'zh',
+    config:{model:'stt-rt-v6',audio_format:'pcm_s16le',sample_rate:16000,num_channels:1,language_hints:hints,
+     enable_language_identification:true,enable_endpoint_detection:true,max_endpoint_delay_ms:700,
+     translation:{type:'one_way',target_language:targetCode||'zh'}}};
+  }
   const pair=member.language!=='yue'&&target!=='yue'&&((sourceCode==='en'&&targetCode==='zh')||(sourceCode==='zh'&&targetCode==='en'));
   const translation=pair?{type:'two_way',language_a:sourceCode,language_b:targetCode}
    :target&&sourceCode!==targetCode?{type:'one_way',target_language:targetCode}:null;

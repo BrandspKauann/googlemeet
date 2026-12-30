@@ -1,23 +1,111 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
-<title>Aula Global · Histórico</title>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Aula Global · Histórico de aulas</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6fc;color:#20213a;font:15px/1.5 system-ui,sans-serif}
-main{max-width:1180px;margin:auto;padding:24px}header,nav,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:26px}
-.brand{font-weight:800;letter-spacing:-1px;font-size:23px}.brand span,a{color:#573fec}a{text-decoration:none}
-.layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:22px}aside,section{background:white;border:1px solid #e6e5f4;border-radius:22px;padding:20px;min-width:0}
-h1,h2,p{margin:0 0 14px}h1{font-size:26px;letter-spacing:-.7px}h2{font-size:19px}small,p,time{color:#616481}small,time{font-size:13px}
-input,button{font:inherit;border:1px solid #dedff1;background:white;padding:9px 13px;border-radius:13px;color:inherit;max-width:100%}button{cursor:pointer;font-size:14px;font-weight:550}
-button:hover,button[aria-pressed=true]{background:#efecff;color:#4735b0;border-color:#c6bcff}button:disabled{opacity:.45;cursor:default}
-#list button{width:100%;display:block;text-align:left;margin:5px 0;padding:12px;overflow-wrap:anywhere}small{display:block;font-weight:400}
-#list,#rows{max-height:62vh;overflow:auto;scrollbar-width:thin}nav,.bar{margin:12px 0}#query{flex:1;min-width:145px}
-article{padding:13px 4px;border-top:1px solid #ededf6;overflow-wrap:anywhere}article div{white-space:pre-wrap;margin-top:4px}article strong{color:#3d3395}#note{margin:12px 0;font-size:14px}#label{font:600 13px system-ui;color:#5942db}#summary{margin:10px 0}
-@media(max-width:760px){.layout{grid-template-columns:1fr}main{padding:14px}aside,section{padding:14px}#list{max-height:190px}}
-</style></head>
-<body><main><header><a class="brand" href="/">Aula<span>Global</span></a><a id="back" href="/">← Voltar</a></header>
+@font-face{font-family:Onest;src:url(onest.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Outfit;src:url(outfit.woff2) format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#1b1939;--muted:#60627e;--accent:#5c47ee;--line:#e9e8f5}
+body{margin:0;min-height:100svh;color:var(--ink);background:radial-gradient(ellipse at 86% -20%,#ded9ff,transparent 56%),#f5f6fd;
+  font:15px/1.55 Onest,"Microsoft YaHei","PingFang SC",sans-serif}
+main{width:min(93%,1230px);padding:22px 0;margin:auto}
+h1,h2,p{margin:0}h1,h2,.brand{font-family:Outfit,Onest,"Microsoft YaHei",sans-serif;line-height:1.25;font-weight:620}
+h1{font-size:clamp(24px,2.5vw,32px);margin:26px 0 18px;letter-spacing:-.5px}
+h2{font-size:20px;overflow-wrap:anywhere}
+header,nav,.actions,.bar,.room-heading,.author,.side-title{display:flex;align-items:center;gap:10px}
+header,.side-title,.room-heading{justify-content:space-between}
+header,aside,section{border:1px solid #fff;background:#fff;box-shadow:0 10px 40px #3c32720a;border-radius:24px}
+header{padding:12px 18px;border-radius:44px}
+a{color:inherit;text-decoration:none}
+.brand{display:inline-flex;align-items:center;letter-spacing:-1px;font-size:23px}
+.brand span{color:var(--accent)}.brand svg{width:36px;height:36px;background:var(--accent);color:white;border-radius:13px;padding:7px;margin-right:10px}
+svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button,input,#back{font:inherit;color:inherit;border:1px solid var(--line);border-radius:18px;background:#fff;padding:9px 14px}
+button,#back{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font-size:14px;font-weight:550;min-height:40px}
+button:disabled{opacity:.5;cursor:default}
+button:enabled:hover,#back:hover{background:#f1efff;color:#4a35cb}
+:focus-visible{outline:3px solid #907eff;outline-offset:2px}
+.layout{display:grid;grid-template-columns:minmax(275px,29%) minmax(0,1fr);gap:20px;align-items:start}
+aside,section{min-width:0;padding:20px}
+.side-title{padding:0 6px 15px}
+#refresh{width:40px;padding:0}
+#list,#rows{overflow:auto;scrollbar-width:thin;scrollbar-color:#dbd7f6 transparent}
+#list{max-height:calc(100dvh - 355px);min-height:160px}
+#list button{width:100%;gap:4px;text-align:left;padding:13px 15px;display:block;border-color:transparent;overflow-wrap:anywhere}
+#list button+button{margin-top:6px}
+#list button[aria-pressed=true]{background:#eeecff;border-color:#d6d1ff;color:#4836bf}
+#list button:focus-visible{outline-offset:-3px}
+#list strong{display:block;font-size:16px;line-height:1.4;margin:2px 0;font-weight:630}
+small,#note,#empty,#summary{font-size:13px;color:var(--muted);font-weight:450}
+small{display:block}#empty{padding:6px}
+nav{justify-content:space-between;padding-top:14px;margin-top:12px;border-top:1px solid var(--line)}
+section{padding:24px;overflow-wrap:anywhere}
+.room-heading{flex-wrap:wrap;row-gap:15px}
+.room-heading>div{min-width:0;flex:1 1 230px}
+#label{color:#5942d9;font-size:14px;font-weight:600}
+#title{font-size:24px;margin:5px 0}
+#download{color:#fff;background:var(--accent);border:0;padding-inline:17px;min-height:44px;border-radius:22px}
+#download:enabled:hover{background:#4833d0}
+.bar{margin-top:20px;background:#f7f7fc;border-radius:16px;padding:2px 13px;color:var(--muted);border:1px solid var(--line)}
+.bar:focus-within{border-color:var(--accent)}
+#query{flex:1;min-width:0;padding:10px 0;background:none;outline:none;border:0;color:var(--ink);font-size:15px}
+#summary{white-space:nowrap}#note{margin-top:14px}#note:empty{display:none}
+#rows{margin-top:16px;max-height:max(290px,calc(100dvh - 430px))}
+article{padding:16px 6px;border-top:1px solid var(--line)}
+article[hidden]{display:none}
+.author{flex-wrap:wrap;font-size:13px;color:var(--muted);gap:8px}
+.author strong{color:#4833c4;font-size:15px}
+.author span{font-size:12px;background:#f0eeff;color:#5447a8;padding:2px 8px;border-radius:9px}
+time{font-variant-numeric:tabular-nums}
+article p{margin-top:5px;white-space:pre-wrap;font-size:16px}
+article .translation{color:#545671;font-size:15px}
+.translation b{color:#494064;font-size:13px;font-weight:600;margin-right:8px}
+.gap p{color:var(--muted);font-size:14px}
+@media(max-width:790px){
+  .layout{grid-template-columns:1fr;gap:14px}
+  main{padding:12px 0}header,section,aside{padding:14px}h1{margin:20px 4px 12px}
+  #list{max-height:190px;min-height:0}#rows{max-height:60svh}
+  #list button{padding:10px 12px}#title{font-size:21px}
+  #query{font-size:16px}.brand{font-size:20px}.brand svg{width:31px;height:31px;margin-right:6px}
+  .actions{gap:6px}.actions>*{padding:7px 10px}
+}
+@media(max-width:420px){#back svg{display:none}header{padding:10px}#download{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <a class="brand" href="/" translate="no"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>Aula<span>Global</span></a>
+  <div class="actions"><button id="language" type="button">中文</button>
+    <a id="back" href="/"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg><span id="backText">Voltar</span></a>
+  </div>
+</header>
 <h1 id="heading">Histórico de aulas</h1>
-<div class="layout"><aside><h2 id="lessons">Minhas aulas</h2><div id="list"></div><nav><button id="prev">←</button><button id="next">→</button></nav></aside>
-<section><small id="label"></small><h2 id="title" translate="no"></h2><nav><button id="refresh">↻</button></nav>
-<div class="bar"><input type="search" id="query"></div>
-<p id="note" role="status"></p><div id="summary"></div><div id="rows" translate="no"></div></section></div></main>
-<script src="durable.js"></script><script src="security.js?v=log1"></script><script src="history.js?v=private2"></script></body></html>
+<div class="layout">
+  <aside>
+    <div class="side-title"><h2 id="lessons">Minhas aulas</h2>
+      <button id="refresh" aria-label="Atualizar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg></button>
+    </div>
+    <div id="list"></div><p id="empty" hidden></p>
+    <nav id="pages" hidden><button id="prev">Anterior</button><button id="next">Próxima</button></nav>
+  </aside>
+  <section>
+    <div id="details" hidden>
+      <div class="room-heading">
+        <div><small id="label"></small><h2 id="title" translate="no"></h2><small id="when"></small></div>
+        <button id="download" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span id="downloadLabel">Baixar transcrição</span></button>
+      </div>
+      <div class="bar"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="query" disabled autocomplete="off"><span id="summary" aria-live="polite"></span></div>
+    </div>
+    <p id="note" role="status"></p><div id="rows" translate="no"></div>
+  </section>
+</div>
+</main>
+<script src="durable.js"></script><script src="security.js?v=log1"></script><script src="history.js?v=teacher3"></script>
+</body>
+</html>

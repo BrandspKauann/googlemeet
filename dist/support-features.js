@@ -129,7 +129,7 @@ window.supportFeatures = [
         title: ['Como aplico um filtro e comparo com o original?', '如何使用美颜并对比原图？'],
         steps: [
           ['Ligue a câmera, abra **Filtros** e ative **Filtro de beleza**.', '开启摄像头，打开**美颜**，启用**美颜滤镜**。'],
-          ['Escolha **Natural**, **Porcelana** ou **Douyin**. Ajuste os controles enquanto observa a prévia.', '选择**自然**、**瓷肌**或**抖音**，一边查看预览一边调节滑块。'],
+          ['Escolha **Natural**, **Porcelana** ou **Radiante**. Ajuste os controles enquanto observa a prévia.', '选择**自然**、**瓷肌**或**明艳**，一边查看预览一边调节滑块。'],
           ['Alterne entre **Ver original** e **Ver efeito**. Quando terminar, clique em **Pronto**.', '点击**查看原图**和**查看效果**对比画面，调好后点击**完成**。']
         ],
         tip: ['Durante a comparação, o aluno continua vendo o efeito. Para removê-lo, desligue **Filtro de beleza**.', '对比时学生看到的仍是美颜画面。要取消美颜，请关闭**美颜滤镜**。'],
@@ -233,14 +233,14 @@ window.supportFeatures = [
           ['Aguarde **Vídeo pronto para todos** e clique em reproduzir. Se o som estiver bloqueado, peça ao aluno para tocar em **Ativar som do vídeo**.', '等到显示**视频已就绪**后点击播放。如果没有声音，请学生点击**开启视频声音**。'],
           ['Use os controles do vídeo para pausar ou mudar de trecho para a turma. Para encerrar, clique em **Parar apresentação**.', '您可以暂停视频或拖动进度条，全班会同步播放。结束时点击**停止演示**。']
         ],
-        tip: ['Cada aluno recebe uma cópia temporária do vídeo. Prefira MP4 com imagem H.264 e áudio AAC.', '每位学生都会收到视频的临时副本。建议使用 H.264 视频和 AAC 音频的 MP4 文件。'],
+        tip: ['Cada aluno recebe uma cópia temporária do vídeo. Prefira um arquivo MP4.', '每位学生都会收到视频的临时副本，建议使用 MP4 文件。'],
         action: 'materials',
         keywords: 'filme arquivo avulso mp4 m4v webm vídeo assistir aula enviar upload 播放视频 文件'
       },
       {
         title: ['Como toco um vídeo dentro do PowerPoint?', '如何播放幻灯片内的视频？'],
         steps: [
-          ['Salve o vídeo dentro do PPTX, de preferência em MP4 com imagem H.264 e áudio AAC. Em **Materiais**, abra apenas o PPTX.', '将视频嵌入 PPTX 文件，建议使用 H.264 视频和 AAC 音频的 MP4。在**教学材料**中只需打开 PPTX 文件。'],
+          ['Insira o vídeo no próprio PowerPoint e salve em PPTX. Em **Materiais**, abra apenas o PPTX.', '将视频嵌入幻灯片并保存为 PPTX 文件。在**教学材料**中只需打开 PPTX 文件。'],
           ['Com o aluno na sala, aguarde **Vídeo pronto para todos**. Pressione o botão de reprodução no vídeo. Se o navegador bloquear o som, peça ao aluno para clicar em **Ativar som do vídeo**.', '学生进入课堂后，等到显示**视频已就绪**，再点击视频上的播放按钮。如果浏览器阻止声音，请学生点击**开启视频声音**。'],
           ['Use a barra do vídeo para pausar ou avançar. Com **Passar controle**, o aluno pode clicar nos botões do slide. Ao trocar de slide, o vídeo para.', '用进度条暂停或跳转视频。点击**移交控制权**后，学生可以点击幻灯片上的按钮。翻页时视频会停止。']
         ],
@@ -370,7 +370,18 @@ window.supportFeatures = [
         ],
         tip: ['O botão **Legendas** só muda o que aparece na sua tela. Ele mantém a transcrição da sala ativa se ela já estiver ligada.', '**字幕**按钮只改变您自己的显示方式。已开启的课堂转写会继续运行。'],
         action: 'settings',
-        keywords: 'parar desativar desligar ocultar tradução paga consumo soniox ninguém todos 关闭 字幕 隐藏 停止 费用'
+        keywords: 'parar desativar desligar ocultar tradução ninguém todos 关闭 字幕 隐藏 停止'
+      },
+      {
+        title: ['Como mostro a tradução sobre um vídeo em mandarim?', '如何在中文视频上显示翻译字幕？'],
+        steps: [
+          ['Em **Configurações**, escolha **Todos os participantes** em **Quem pode ver a tradução?** para que os alunos vejam a tradução.', '打开**设置**，在**谁可以查看翻译？**中选择**所有参与者**，让学生看到视频译文。'],
+          ['Em **Materiais**, abra o PowerPoint com o vídeo incorporado ou clique em **Apresentar vídeo**. Se usar **Compartilhar tela**, selecione a aba, janela ou tela e marque **Compartilhar áudio**.', '在**教学材料**中打开内嵌视频的 PowerPoint 文件，或点击**播放视频**。如果使用**共享屏幕**，请选择标签页、窗口或整个屏幕，并勾选**共享音频**。'],
+          ['Inicie a reprodução. As legendas do vídeo aparecem automaticamente sobre a imagem. Para ocultá-las sem pausar o vídeo, abra **•••** acima do material e desmarque **Legendas do vídeo**.', '开始播放后，视频字幕会自动显示在画面上。若要隐藏字幕又不中断播放，请点击画面上方的 **•••**，取消勾选**视频字幕**。']
+        ],
+        tip: ['As legendas do vídeo são temporárias e ficam fora da transcrição da aula. A opção **Somente a professora** mantém as traduções privadas.', '视频字幕仅在播放时显示，不计入课堂文字记录。选择**仅教师可见**后，学生将无法看到翻译。'],
+        action: 'settings',
+        keywords: 'legenda de vídeo automática tradução mandarim chinês som áudio apresentação mp4 pptx wps aba 中文字幕 翻译 视频字幕 共享音频'
       },
       {
         title: ['Como ajusto as legendas durante a apresentação?', '如何在演示时调整字幕窗口？'],
@@ -398,9 +409,9 @@ window.supportFeatures = [
         steps: [
           ['Antes de encerrar a aula, abra **Configurações** e clique em **Transcrição**.', '下课前打开**设置**，点击**文字记录**。'],
           ['Em **Transcrição até agora**, clique em **Baixar transcrição bilíngue**.', '在**当前文字记录**窗口中点击**下载双语文字记录**。'],
-          ['Abra o arquivo TXT baixado e confira as falas reconhecidas e as traduções disponíveis.', '打开下载的 TXT 文件，核对已识别的发言及现有译文。']
+          ['Depois de encerrar, abra **Histórico de aulas** na página inicial. Selecione a aula e clique em **Baixar transcrição** para obter as falas salvas.', '下课后，在首页打开**课堂记录**，选择相应课堂，点击**下载课堂记录**即可获取已保存的发言。']
         ],
-        tip: ['Para incluir o que for dito depois do download, baixe uma nova cópia antes de sair.', '如需包含下载后新增的发言，请在离开前重新下载。'],
+        tip: ['Consulte o histórico pelo mesmo navegador e perfil em que criou a sala. As legendas temporárias dos vídeos ficam fora do arquivo.', '请使用创建课堂时的浏览器和用户配置查看记录。下载文件不含视频的临时字幕。'],
         action: 'settings',
         keywords: 'baixar download salvar exportar histórico texto transcrição arquivo registro aula 导出 下载 记录 转写'
       }
@@ -436,10 +447,10 @@ window.supportFeatures = [
         title: ['Como importo uma lista ou reutilizo um exercício?', '如何导入词表或重复使用练习？'],
         steps: [
           ['Em **Materiais**, clique em **Importar TXT, TSV, CSV ou exercício JSON**.', '打开**教学材料**，点击**导入 TXT、TSV、CSV 或练习 JSON**。'],
-          ['Selecione uma lista de texto em UTF-8 de até 48 KB ou um exercício JSON baixado da sala.', '选择不超过 48 KB 的 UTF-8 文本词表，或之前从课堂下载的 JSON 练习文件。'],
+          ['Selecione uma lista de texto de até 48 KB ou um exercício baixado da sala.', '选择不超过 48 KB 的文本词表，或之前从课堂下载的练习文件。'],
           ['Revise os pares, o objetivo e o tipo de exercício. Clique em **Gerar e enviar à sala** quando estiver pronta.', '核对题目与答案、练习目标和题型。准备好后点击**生成并发送给全班**。']
         ],
-        tip: ['Para guardar a atividade antes de enviá-la, preencha a lista e clique em **Baixar exercício**. O arquivo JSON inclui o objetivo e o tipo de questão.', '如需留存练习，请先填好词表，在发送前点击**下载练习**。JSON 文件会保留练习目标和题型。'],
+        tip: ['Para guardar a atividade antes de enviá-la, preencha a lista e clique em **Baixar exercício**. O arquivo inclui o objetivo e o tipo de questão.', '如需留存练习，请先填好词表，在发送前点击**下载练习**。文件会保留练习目标和题型。'],
         action: 'materials',
         keywords: 'exportar salvar reutilizar carregar planilha excel lista arquivo txt csv tsv json 导入 导出 下载 保存 题库 表格'
       },

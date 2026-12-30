@@ -64,7 +64,10 @@ test('teacher controls persist across sessions; students cannot bill while capti
     assert.equal((await req(route + '/lesson', undefined, teacher)).status, 405);
     assert.equal((await req(route + '/usage', undefined, student)).status, 403);
     assert.equal((await req(route + '/usage', {}, teacher)).status, 405);
-    assert.equal((await req(route + '/usage', undefined, teacher)).status, 200); assert.deepEqual(calls.usage, [room.id]);
+    const billing = await req(route + '/usage', undefined, teacher);
+    assert.equal(billing.status, 403);
+    assert.doesNotMatch(await billing.text(), /costUsd|soniox|audioMs|sessions/i);
+    assert.deepEqual(calls.usage, []);
     assert.equal((await req(route + '/lesson', {durationMinutes: 0}, teacher)).status, 400);
     const started = await (await req(route + '/lesson', {action: 'start', durationMinutes: 60}, teacher)).json();
     assert.equal(started.lesson.status, 'running'); assert.ok(Date.parse(started.lesson.serverNow) >= Date.parse(started.lesson.startedAt));
