@@ -222,9 +222,20 @@ window.supportFeatures = [
           ['Na sala, abra **Materiais** e clique em **Apresentar PowerPoint ou WPS**.', '在课堂中打开**教学材料**，点击**演示 PowerPoint 或 WPS 文件**。'],
           ['Selecione o PPTX e confira o primeiro slide. Para terminar, clique em **Parar apresentação** na barra inferior.', '选择 PPTX 文件，检查第一页的显示效果。演示结束时点击底部的**停止演示**。']
         ],
-        tip: ['O PPTX abre sem animações, vídeos ou áudio incorporado. Para reproduzi-los, abra a apresentação no programa original e use **Compartilhar tela** com áudio, se disponível.', '课堂内的 PPTX 不播放动画、视频和内嵌音频。如需播放，请在原软件中打开文件，使用**共享屏幕**，并在浏览器支持时勾选共享音频。'],
+        tip: ['Para mostrar um vídeo, use um PPTX com o vídeo incorporado. O arquivo de vídeo é enviado diretamente aos participantes. Não é preciso abrir outra janela.', '如需播放视频，请使用嵌入视频的 PPTX。视频文件会直接传给课堂参与者，无需打开其他窗口。'],
         action: 'materials',
         keywords: 'ppt pptx wps powerpoint parar apresentação parar de compartilhar ppt 停止演示 importar carregar abrir apresentação 演示 课件 上传'
+      },
+      {
+        title: ['Como toco um vídeo dentro do PowerPoint?', '如何播放幻灯片内的视频？'],
+        steps: [
+          ['Salve o vídeo dentro do PPTX, de preferência em MP4 com imagem H.264 e áudio AAC. Em **Materiais**, abra apenas o PPTX.', '将视频嵌入 PPTX 文件，建议使用 H.264 视频和 AAC 音频的 MP4。在**教学材料**中只需打开 PPTX 文件。'],
+          ['Com o aluno na sala, aguarde **Vídeo pronto para todos**. Pressione o botão de reprodução no vídeo. Se o navegador bloquear o som, peça ao aluno para clicar em **Ativar som do vídeo**.', '学生进入课堂后，等到显示**视频已就绪**，再点击视频上的播放按钮。如果浏览器阻止声音，请学生点击**开启视频声音**。'],
+          ['Use a barra do vídeo para pausar ou avançar. Com **Passar controle**, o aluno pode clicar nos botões do slide. Ao trocar de slide, o vídeo para.', '用进度条暂停或跳转视频。点击**移交控制权**后，学生可以点击幻灯片上的按钮。翻页时视频会停止。']
+        ],
+        tip: ['A professora controla a reprodução. Para usar os botões do slide, feche as canetas de desenho.', '视频由老师控制。点击幻灯片按钮前，请先收起画笔。'],
+        action: 'materials',
+        keywords: 'filme mp4 vídeo pptx powerpoint som play pause áudio travando 视频 播放 课件 声音'
       },
       {
         title: ['Como apresento um PDF ou várias imagens?', '如何展示 PDF 或多张图片？'],

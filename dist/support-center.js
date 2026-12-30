@@ -49,7 +49,7 @@
  function loadGuide(key,file){
   if(window[key])return Promise.resolve(window[key]);
   return new Promise((resolve,reject)=>{
-   const script=node('script');script.src=file+'?v=help1';
+   const script=node('script');script.src=file+'?v=ppt1';
    script.onload=()=>{script.remove();window[key]?.length?resolve(window[key]):reject(Error('guide'))};
    script.onerror=()=>{script.remove();reject(Error('load'))};
    document.head.append(script);

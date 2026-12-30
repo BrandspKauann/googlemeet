@@ -271,9 +271,9 @@ window.supportTroubleshooting = [
         title: ['As fontes mudaram ou as animações não funcionam', '字体变了，或者动画无法播放'],
         steps: [
           ['Se as letras ou imagens saíram do lugar, exporte o arquivo em PDF pelo programa original e apresente o PDF em **Materiais**.', '如果文字或图片错位，请在原软件中导出 PDF，再通过**教学材料**演示这份 PDF。'],
-          ['Para reproduzir animações, vídeos ou áudio, abra o original no PowerPoint ou WPS e use **Compartilhar tela**. Habilite o áudio se precisar de som.', '如果需要动画、视频或音频，请在 PowerPoint 或 WPS 中播放原文件，再点击**共享屏幕**。需要声音时请勾选共享音频。']
+          ['Para reproduzir animações ou faixas de áudio separadas, abra o original no PowerPoint ou WPS e use **Compartilhar tela**. Habilite o áudio se precisar de som.', '如果需要动画或单独的音频，请在 PowerPoint 或 WPS 中播放原文件，再点击**共享屏幕**。需要声音时请勾选共享音频。']
         ],
-        tip: ['A sala exibe o PPTX em modo estático. Para o aluno navegar entre slides, abra o PPTX em **Materiais**.', '课堂内的 PPTX 以静态方式显示。要让学生操作幻灯片，请在**教学材料**中打开 PPTX。'],
+        tip: ['Se um vídeo não tocar, confirme se foi incorporado ao PPTX. Prefira MP4 com H.264 e AAC. Links para arquivos do computador não abrem para os alunos.', '视频无法播放时，请确认已将视频嵌入 PPTX。建议使用 H.264 视频和 AAC 音频的 MP4。学生无法打开指向您本机文件的链接。'],
         keywords: 'layout vídeo fonte chinês caracteres animação estático 字体 排版 中文 乱码 动画'
       },
       {

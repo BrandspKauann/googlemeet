@@ -44,7 +44,7 @@
   show(tr('Materiais da aula','教学材料'));
   const file=btn(tr('Apresentar PowerPoint ou WPS','演示 PowerPoint 或 WPS 文件'),chooseSlides);
   file.id='presentSlides';file.className='activityPrimary';
-  const note=make('small',tr('Abra o PPTX aqui e use “Passar controle” para o aluno clicar nos slides. O arquivo fica no seu dispositivo. Também aceita PDF e imagens.','在这里打开 PPTX，点击“移交控制权”让学生操作幻灯片。文件保留在本机，也支持 PDF 和图片。'));
+  const note=make('small',tr('Abra o PPTX aqui e use “Passar controle” para o aluno clicar nos slides. Os vídeos incorporados são enviados diretamente aos participantes. Também aceita PDF e imagens.','在这里打开 PPTX，点击“移交控制权”让学生操作幻灯片。内嵌视频会直接传给课堂参与者。也支持 PDF 和图片。'));
   const objective=make('input');objective.placeholder=tr('Objetivo da atividade','练习目标');objective.maxLength=120;objective.value=goal;objective.oninput=()=>goal=objective.value;
   const type=make('select');type.add(new Option(tr('Escolher a resposta','选择答案'),'choice'));type.add(new Option(tr('Escrever a resposta','填写答案'),'write'));type.value=mode;type.onchange=()=>mode=type.value;
   const pairs=make('textarea');pairs.rows=5;pairs.placeholder='你好 = Olá\n谢谢 = Obrigado\n再见 = Até logo';pairs.value=draft;pairs.oninput=()=>draft=pairs.value;
@@ -153,7 +153,7 @@
   });
  }
  function publishDeck(to){
-  send({op:'deck',page:page?{id:page.id,index:page.index,count:page.count,by:grant||'',key:page.key,buttons:grant&&(!to||grant===to)?slideButtons(page.links):[]}:null},to);
+  send({op:'deck',page:page?{id:page.id,visit:page.visit,index:page.index,count:page.count,by:grant||'',key:page.key,buttons:grant&&(!to||grant===to)?slideButtons(page.links):[]}:null},to);
  }
  function ownDeck(){
   return room.presenter?.id===room.you.id&&room.presenter.media?.shareKey?slides.deck():null;
@@ -163,7 +163,8 @@
   const deck=ownDeck();
   if(!deck||page?.key!==room.presenter?.media?.shareKey)grant=null;
   received=0;
-  page=deck?{...deck,id:crypto.randomUUID(),key:room.presenter.media?.shareKey||''}:null;
+  const visit=deck&&page?.index===deck.index&&page.key===room.presenter.media?.shareKey?page.visit:crypto.randomUUID();
+  page=deck?{...deck,id:crypto.randomUUID(),visit,key:room.presenter.media?.shareKey||''}:null;
   shown='';publishDeck();nav();
  }
  function nav(){
@@ -175,6 +176,7 @@
     switchToFile.title=tr('Escolha um arquivo para substituir a tela compartilhada','选择文件以替换当前共享屏幕');
     switchToFile.disabled=$('lessonImport').disabled;
   }
+  window.slideVideo?.sync(room,active?page:null);
   deckBar.hidden=!active;
   if(!active){if(shown||targets.childElementCount){targets.replaceChildren();shown='';clearMove();}return;}
   const can=teacher()||page.by===room.you.id;
@@ -198,6 +200,7 @@
     if(page.links.length)deckBar.append(make('small',tr('Botões ativos','可点击按钮')+' · '+page.links.length));
   }else if(can)deckBar.append(btn(tr('Sua vez · devolver','您可操作 · 归还'),()=>send({op:'return',id:page.id},room.teacher.id)));
   if(can){renderTargets();deckBar.append(feedback);}
+  window.slideVideo?.toolbar(deckBar);
  }
  function requestMove(action){
   const id=page.id, by=room.teacher.id, packet={op:'move',id,seq:++sequence,...action};
@@ -240,7 +243,7 @@
  const view=$('screenViewport');
  view.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];},true);
  view.addEventListener('click',e=>{
-  if(!page||!drag||deckBar.hidden||$('lessonContent').querySelector('.lesson-annotations-surface[data-editing=true]')||Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>6||e.target.closest('button,input,textarea,select'))return;
+  if(!page||!drag||deckBar.hidden||$('lessonContent').querySelector('.lesson-annotations-surface[data-editing=true]')||Math.hypot(e.clientX-drag[0],e.clientY-drag[1])>6||e.target.closest('button,input,textarea,select,.slide-movie-box'))return;
   const box=$('lessonContent').getBoundingClientRect();
   if(!box.width||!box.height)return;
   const x=(e.clientX-box.left)/box.width,y=(e.clientY-box.top)/box.height;
@@ -268,6 +271,7 @@
   }
   if(p.op==='deck'){
    const d=p.page;
+   if(d?.visit!==undefined&&!valid(d.visit))return;
    if(d&&(!valid(d.id)||!Number.isInteger(d.index)||!Number.isInteger(d.count)||d.index<0||d.index>=d.count||d.count>200||typeof d.key!=='string'||typeof d.by!=='string'))return;
    if(d?.buttons!==undefined&&(!Array.isArray(d.buttons)||d.buttons.length>24||!d.buttons.every(validButton)))return;
    page=d;nav();

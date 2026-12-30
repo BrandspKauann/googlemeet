@@ -131,18 +131,20 @@
         el('lessonPrevious').disabled = info.index === 0; el('lessonNext').disabled = info.index >= info.count - 1;
         if (deckActive && session) { setPage(session + ':slide-' + info.index); snapshot(); }
         if (info.warning) status(info.warning);
-        if(deckActive)window.classActivities?.pageChanged();
+        if(deckActive&&!startingDeck)window.classActivities?.pageChanged();
       }});
+      startingDeck = true;
+      if(deckActive)window.classActivities?.pageChanged();
       if (!await controller.load(files.length === 1 ? files[0] : files)) return;
       if(disposed||current.ended||!isTeacher()||current.you.status!=='accepted'){controller.close();return;}
       window.classDiagnostics?.note('deck_loaded');
-      startingDeck = true;
+
       try { deckActive = true; await hooks.startDeck(sourceCanvas); }
       finally { startingDeck = false; }
       el('lessonSlides').hidden = false;window.classActivities?.pageChanged();
-      status('Use as setas para trocar os slides. Animações e vídeos do PPTX podem não ser reproduzidos.');
+      status('Use as setas para trocar os slides.');
     } catch (error) { window.classDiagnostics?.note(/200 MB/.test(error.message)?'deck_limit':'deck_failed'); deckActive = false; window.classActivities?.pageChanged(); controller?.close(); reportError(error.message || 'Não foi possível abrir. Tente exportar o PowerPoint como PDF.'); }
-    finally { loading = false; openButton.disabled = false; el('lessonImport').disabled = false; el('lessonFile').value = ''; }
+    finally { startingDeck = false; loading = false; openButton.disabled = false; el('lessonImport').disabled = false; el('lessonFile').value = ''; }
   }
   openButton.onclick = () => el('lessonFile').click(); el('lessonImport').onclick = openButton.onclick;
   el('lessonFile').onchange = () => loadFiles([...el('lessonFile').files]);
@@ -259,6 +261,7 @@
     proposals.clear(); resyncAt.clear(); taskDraft.value = ''; taskPanel.hidden = true; openButton.disabled = true; bar.hidden = true;
   }
   window.lessonPresenter = {
+    videoPages(){return this.deck() ? controller.videoPages : [];},
     deck(){return deckActive && !startingDeck && controller && active() && current.presenter?.id===current.you?.id ? {index:controller.index,count:controller.count,links:controller.links} : null;},
     async navigate(index){
       if(loading||!isTeacher()||!this.deck()||!Number.isInteger(index)||index<0||index>=controller.count)return false;

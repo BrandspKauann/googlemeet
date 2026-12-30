@@ -1,10 +1,10 @@
 (() => {
   'use strict';
   const MAX_FILE_BYTES = 200 * 1024 * 1024, MAX_FILES = 100, MAX_PAGES = 200;
-  const PPTX_WARNING = 'PPTX em modo estático: animações, vídeos e alguns elementos podem diferir. Para preservar o visual, use PDF.';
+  const PPTX_WARNING = 'Animações do PPTX ficam estáticas e alguns elementos podem diferir. Confira a prévia.';
   const LIMITS = Object.freeze({maxEntries: 4000, maxTotalUncompressedBytes: 320 * 1024 * 1024, maxXmlPartBytes: 8 * 1024 * 1024, maxTotalXmlBytes: 32 * 1024 * 1024});
   let runtime;
-  const loadRuntime = () => runtime ||= import('/lesson-runtime/v1/runtime.js?range=3').catch(error => { runtime = null; throw error; });
+  const loadRuntime = () => runtime ||= import('/lesson-runtime/v1/runtime.js?range=4').catch(error => { runtime = null; throw error; });
   const imageTypes = new Set(['png', 'jpg', 'jpeg', 'webp']);
   const extension = file => String(file?.name || '').split('.').pop().toLowerCase();
   function inspect(input) {
@@ -136,7 +136,8 @@
           if (state.format === 'pptx') {
             const result = state.pptx.render(index, measureText); title = result.title || title;
             const safe = safeSvg(result.svg);
-            if (safe.omitted || /data-pptx-fallback=/.test(result.svg)) warning += ' Este slide contém elementos não exibidos; confira a prévia.';
+            if (safe.omitted || /data-pptx-fallback=/.test(result.svg)) warning += ' Alguns elementos deste slide foram omitidos.';
+            if (state.pptx.videoPages?.[index]?.some(video => !video.blob)) warning += ' Há vídeo externo ou incompatível. Use MP4 ou WebM incorporado.';
             image = await imageFromBlob(new Blob([safe.svg], {type: 'image/svg+xml'}));
           } else {
             image = await imageFromBlob(state.images[index]); title = state.images[index].name || title;
@@ -199,7 +200,16 @@
         throw error;
       }
     }
-    return {load, go, close, get links(){return documentState?.pptx?.actions?.[lastPage]||[];}, next: () => go(requested + 1), previous: () => go(requested - 1), get index() {return lastPage;}, get count() {return documentState?.count || 0;}, get active() {return !!documentState;}, get format() {return documentState?.format || null;}};
+    return {
+      load, go, close, next: () => go(requested + 1), previous: () => go(requested - 1),
+      get links() {return documentState?.pptx?.actions?.[lastPage] || [];},
+      get videos() {return documentState?.pptx?.videoPages?.[lastPage] || [];},
+      get videoPages() {return documentState?.pptx?.videoPages || [];},
+      get index() {return lastPage;},
+      get count() {return documentState?.count || 0;},
+      get active() {return !!documentState;},
+      get format() {return documentState?.format || null;},
+    };
   }
   window.lessonDeck = Object.freeze({create, inspect, fit, limits: Object.freeze({maxBytes: MAX_FILE_BYTES, maxFiles: MAX_FILES, maxPages: MAX_PAGES})});
 })();
