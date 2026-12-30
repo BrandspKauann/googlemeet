@@ -1,9 +1,10 @@
 import {supportedLanguage} from './languages.mjs';
 
-// Technical events only. Device labels must be sealed with the classroom key.
+// Technical events only. Only the private operator tool can open device labels.
 const allowed=new Set(('join leave mic_on mic_off mic_error asr_start asr_ready asr_error asr_timeout asr_network asr_balance asr_retry asr_unavailable asr_dropped vad_unavailable audio no_audio no_tokens speech missing_translation preview_in preview_pair preview_error displayed displayed_single save_failed saved network_down network_up rtc_failed rtc_connected rtc_restart rtc_relay audio_playing audio_blocked deck_loaded deck_failed deck_limit camera_error camera_busy camera_permission screen_requested screen_waiting screen_received screen_sending screen_declined screen_selected screen_timeout screen_stopped blur_start blur_ready blur_error blur_fallback share_error client_error').split(' '));
 const alerts=new Set(('mic_error mic_ended mic_permission mic_missing mic_busy mic_muted mic_test_quiet mic_test_error no_audio send_stall receive_stall playback_stall audio_loss audio_report audio_blocked rtc_failed rtc_disconnected rtc_signal_error rtc_turn_error stats_error camera_busy camera_permission asr_error asr_timeout asr_network asr_balance asr_unavailable vad_unavailable missing_translation preview_error displayed_single save_failed network_down camera_error share_error screen_timeout blur_error blur_fallback client_error deck_failed deck_limit').split(' '));
 alerts.add('rtc_path_failed');
+export const diagnosticAlert=code=>alerts.has(code);
 for(const code of [...alerts,...'mic_device mic_resumed mic_test_ok audio_path send_resumed receive_resumed playback_resumed loss_cleared audio_retry'.split(' ')])allowed.add(code);
 const metrics=['inputMs','sentMs','responses','tokens','translations','count','seq','delayMs','http','tx','rx','lost','captureSignal','receivedSignal','playing','intervalMs','elapsedMs','micEnabled','remoteEnabled','relay'];
 export async function writeDiagnostics(query,room,member,b,fail){
@@ -12,7 +13,7 @@ export async function writeDiagnostics(query,room,member,b,fail){
  if(typeof b?.batch!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(b.batch)||!Array.isArray(b.events)||!b.events.length||b.events.length>60)invalid();
  const events=b.events.map(e=>{
   if(!allowed.has(e?.code)||!Number.isSafeInteger(e.at))invalid();
-  const clean={code:e.code,at:Math.abs(Date.now()-e.at)>86400000?Date.now():e.at};
+  const clean={code:e.code,alert:diagnosticAlert(e.code),at:Math.abs(Date.now()-e.at)>86400000?Date.now():e.at};
   for(const k of metrics)if(Number.isSafeInteger(e[k])&&e[k]>=0)clean[k]=e[k];
   if(e.code==='rtc_path_failed')for(const k of ['iceFailed','dtlsFailed','failedPairs','localRelay','remoteRelay']){
    if(Number.isSafeInteger(e[k])&&e[k]>=0&&e[k]<=10000)clean[k]=e[k];
@@ -20,11 +21,7 @@ export async function writeDiagnostics(query,room,member,b,fail){
   for(const k of ['source','target'])if(supportedLanguage(e[k]))clean[k]=e[k];
   if(typeof e.peer==='string'&&/^[a-f0-9]{6}$/.test(e.peer))clean.peer=e.peer;
   if(typeof e.mic==='string'&&/^[a-f0-9]{8}$/.test(e.mic))clean.mic=e.mic;
-  const box=e.device;
-  if(clean.mic&&e.code==='mic_device'&&typeof box?.iv==='string'&&typeof box.ciphertext==='string'&&
-     /^[A-Za-z0-9+/]{16}$/.test(box.iv)&&/^[A-Za-z0-9+/]{24,1200}={0,2}$/.test(box.ciphertext)){
-   clean.device={iv:box.iv,ciphertext:box.ciphertext};
-  }
+  if(clean.mic&&e.code==='mic_device'&&typeof e.deviceBox==='string'&&/^[A-Za-z0-9+/]{512}$/.test(e.deviceBox))clean.deviceBox=e.deviceBox;
   return clean;
  });
  const [limit]=await query("INSERT INTO ag_rate_limits(key,window_start,count) VALUES($1,now(),1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN 1 ELSE ag_rate_limits.count+1 END,window_start=CASE WHEN ag_rate_limits.window_start<now()-interval '1 minute' THEN now() ELSE ag_rate_limits.window_start END RETURNING count",['diag:'+member.id]);
@@ -37,23 +34,18 @@ export async function readHistory(query,owner,route,params,fail){
   const offset=Number(params.get('offset')||0);
   if(!Number.isSafeInteger(offset)||offset<0||offset>1e6)fail(400,'Página inválida.');
   const rows=await query(`SELECT r.id,r.title,r.started_at,r.ended_at,r.student_language,
-   EXISTS (SELECT 1 FROM ag_diagnostics d CROSS JOIN LATERAL jsonb_array_elements(d.events) e
-     WHERE d.room_id=r.id AND d.received_at>=now()-interval '30 days'
-     AND e->>'code'=ANY(string_to_array($3,','))) AS has_alerts,
    (SELECT language FROM ag_participants p WHERE p.room_id=r.id AND role='teacher' LIMIT 1) AS teacher_language,
    (SELECT count(*)::int FROM ag_transcripts t WHERE t.room_id=r.id) AS total
-   FROM ag_rooms r WHERE r.owner_id=$1 ORDER BY r.started_at DESC,r.id DESC LIMIT 21 OFFSET $2`,[owner,offset,[...alerts].join(',')]);
+   FROM ag_rooms r WHERE r.owner_id=$1 ORDER BY r.started_at DESC,r.id DESC LIMIT 21 OFFSET $2`,[owner,offset]);
   return {rooms:rows.slice(0,20),more:rows.length>20};
  }
- const match=route.match(/^history\/([a-f0-9]{48})\/(logs|texts)$/);
+ const match=route.match(/^history\/([a-f0-9]{48})\/texts$/);
  if(!match)fail(404,'Histórico não encontrado.');
- const [,id,mode]=match;
+ const [,id]=match;
  const after=params.get('after')||'0';
  if(!/^[0-9]{1,18}$/.test(after))fail(400,'Página inválida.');
  if(!(await query('SELECT id FROM ag_rooms WHERE id=$1 AND owner_id=$2',[id,owner])).length)fail(404,'Histórico não encontrado.');
- const rows=await query(mode==='logs'?
-  "SELECT d.seq::text AS cursor,d.received_at,p.role,p.name,p.id AS member,left(p.id,6) AS actor,p.language,d.events FROM ag_diagnostics d JOIN ag_participants p ON p.id=d.member_id WHERE d.room_id=$1 AND d.seq>$2::bigint AND d.received_at>=now()-interval '30 days' ORDER BY d.seq LIMIT 100":
+ const rows=await query(
   'SELECT t.seq::text AS cursor,t.member_id AS "memberId",p.name,p.language,t.client_id AS "clientId",t.captured_at AS at,t.payload FROM ag_transcripts t JOIN ag_participants p ON p.id=t.member_id WHERE t.room_id=$1 AND t.seq>$2::bigint ORDER BY t.seq LIMIT 100',[id,after]);
- if(mode==='logs')for(const row of rows)for(const event of row.events)event.alert=alerts.has(event.code);
  return {rows,more:rows.length===100};
 }

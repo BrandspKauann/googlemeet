@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 test('the sidebar and both language versions load as browser scripts',()=>{
- for(const file of ['essential-room','room','call-recovery','interface-language']){
+ for(const file of ['essential-room','room','call-recovery','interface-language','history','diagnostics','audio-health']){
   new vm.Script(fs.readFileSync('dist/'+file+'.js','utf8'),{filename:file+'.js'});
  }
 });

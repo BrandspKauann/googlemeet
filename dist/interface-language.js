@@ -2,8 +2,8 @@
   const dictionary={
     'Preparando o efeito com a imagem inteira desfocada…':'正在准备背景虚化，暂时模糊整个画面…',
     'A imagem inteira está desfocada. Desative e ative o efeito para tentar novamente.':'当前整个画面已模糊。请关闭后重新开启背景虚化以重试。',
-    'Histórico e diagnóstico':'课堂记录与诊断',
-    'As falas reconhecidas ficam no histórico criptografado da aula. O diagnóstico guarda eventos e o nome criptografado do microfone por 30 dias, sem gravar áudio.':'识别出的发言将加密保存在课堂记录中。诊断事件和加密的麦克风名称保留30天，不录音。',
+    'Histórico de aulas':'课堂记录',
+    'As falas reconhecidas ficam no histórico criptografado da aula. O diagnóstico interno guarda eventos e o nome criptografado do microfone por 30 dias, sem gravar áudio.':'识别出的发言将加密保存在课堂记录中。内部诊断事件和加密的麦克风名称保留30天，不录音。',
     'Testar microfone':'测试麦克风','Marcar falha de áudio':'标记音频故障',
     'O dispositivo suspendeu o microfone. Confira Áudio e vídeo.':'设备已暂停麦克风。请检查音频和视频设置。',
     'O microfone captou som, mas o envio parou. Tente Reconectar chamada.':'麦克风检测到声音，但发送已停止。请尝试重新连接通话。',

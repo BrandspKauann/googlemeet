@@ -1,6 +1,7 @@
 (() => {
  // A diagnostic failure must never pause the call. No audio, text, URLs or exception messages.
  let room,token,timer,previous,mic=false,queue=[],pending,writing=false,last=0,device;
+ const supportKey='MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAnkwuBjFPV7VwB5krYDqe8w46U/JwasY3z8pnOth33KFQOVI/HexIAeDdTC8UIyMFyejSXKI03d2fhsgy39NwOQcpuQfGZASN3scGQiG3ZecdxnvontSPHAlxJMnc1Jet6Jr8zhHZdbiGV4TQwp9srTC7HhY9AzVBSw4+CG4EymbHgxL6u3ZEDCHU67zxMxiRfLYOeEoWaUYftpZ+R/BcmWmRf4rVP/ZjcZ5QVHuOl0LNEJ7JWUksOp+lfgGFlpXBnBquvWB5h/tj5jNV9HBVud+n9vzEHi6agfLFE/YK/oTz6aUMwBoCoGrGWCDjLdVOIeQsRe+eh+dauC2qt592HMJem5LA2LRBsjp16LM+LA5hpmPxQgRpoaCSHbUUYP1IznaBodTu9pB12NjKNLI0BIOeX7gH+pyw8DTdOqRtp1wIsBTVSEt5Ncc8aIiw8PIoO4x1otyithig1PPq0yny73PI+84n7Ddtw6hoUd8EPX5ef3TCEzvOGcv1hK42RKQtAgMBAAE=';
  const devices=new Map();
  function identify(track,selected){
   if(!room)return;
@@ -9,10 +10,15 @@
   if(devices.has(key)){device=devices.get(key);return;}
   const id=crypto.randomUUID().slice(0,8);
   device=id;devices.set(key,id);
-  if(!label||!window.roomSecurity?.enabled())return;
-  window.roomSecurity.encode({clientId:'mic-'+id,text:label,rawText:'',kind:'device'}).then(({payload})=>{
-   if(timer&&payload)note('mic_device',{mic:id,device:{iv:payload.iv,ciphertext:payload.ciphertext}});
-  }).catch(()=>{});
+  if(!label)return;
+  // Only the operator's protected local key can read this label.
+  void sealLabel(label,id,room).catch(()=>{});
+ }
+ async function sealLabel(label,id,session){
+  const spki=Uint8Array.from(atob(supportKey),c=>c.charCodeAt(0));
+  const publicKey=await crypto.subtle.importKey('spki',spki,{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);
+  const encrypted=await crypto.subtle.encrypt({name:'RSA-OAEP',label:new TextEncoder().encode(session+':'+id)},publicKey,new TextEncoder().encode(label));
+  if(timer&&room===session)note('mic_device',{mic:id,deviceBox:btoa(String.fromCharCode(...new Uint8Array(encrypted)))});
  }
  function note(code,fields={}){
   if(!room)return;

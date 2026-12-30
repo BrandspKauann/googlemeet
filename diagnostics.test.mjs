@@ -51,13 +51,14 @@ test('incoming failure, blocked playback and packet loss have distinct recoverie
 });
 test('device id and label stay local, reports use a sealed label and session alias',async()=>{
  let timer,now=10000;
- const sent=[],window={addEventListener(){},roomSecurity:{enabled:()=>true,encode:async()=>({payload:{iv:'mock',ciphertext:'sealed'}})}};
- vm.runInNewContext(fs.readFileSync('dist/diagnostics.js','utf8'),{window,Date:{now:()=>now},AbortSignal,crypto:webcrypto,
+ const sent=[],window={addEventListener(){}};
+ vm.runInNewContext(fs.readFileSync('dist/diagnostics.js','utf8'),{window,Date:{now:()=>now},AbortSignal,crypto:webcrypto,atob,btoa,TextEncoder,
   clearInterval(){},setInterval(f){timer=f;return 1},fetch:async(_,o)=>{sent.push(JSON.parse(o.body));return {ok:true}}});
  const d=window.classDiagnostics;d.start('room','test');
  d.identify({label:'Private mic',getSettings:()=>({deviceId:'private-id'})});d.microphone(true);
- await new Promise(r=>setImmediate(r));d.fault('mic_ended');now+=15000;timer();
+ await new Promise(r=>setTimeout(r,150));d.fault('mic_ended');now+=15000;timer();
  const events=sent.flatMap(b=>b.events);
+ assert.equal(events.find(e=>e.code==='mic_device').deviceBox.length,512);
  assert.equal(events.find(e=>e.code==='mic_device').mic,events.find(e=>e.code==='mic_ended').mic);
  assert.doesNotMatch(JSON.stringify(sent),/private/i);
 });
