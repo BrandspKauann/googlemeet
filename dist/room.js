@@ -306,9 +306,9 @@ function createPeer(member,initiator){
   announce:(message,last)=>{if(!last||$('mediaStatus').textContent===last)$('mediaStatus').textContent=message;},
   restart:async()=>{
    if(!initiator)return api('signal',{to:member.id,type:'restart',payload:{}});
-   if(pc.signalingState!=='stable')return;
+   if(pc.signalingState!=='stable')return false;
    if(profile?.managedTurn&&!managedIce.length){renewIce=0;await prepareIce(state);}
-   if(pc.signalingState!=='stable'||peers.get(member.id)!==p)return;
+   if(pc.signalingState!=='stable'||peers.get(member.id)!==p)return false;
    pc.setConfiguration({...pc.getConfiguration(),iceServers:[...state.iceServers,...managedIce]});
    try{await offer(p,member.id,true)}
    catch(error){
@@ -527,6 +527,13 @@ async function startMic(){
  try{
   if(!pausedTeacher()&&profile?.speechProvider==='soniox'&&state.lesson?.captionsEnabled!==false){window.sonioxASR?.prepareCapture?.();$('mediaStatus').textContent='Preparando as legendas do seu microfone…';}
   const requested=await navigator.mediaDevices.getUserMedia({audio:window.meetingDevices?.audioConstraints()||{echoCancellation:true,noiseSuppression:true},video:false});if(finished||closing||state.you.status!=='accepted'){requested.getTracks().forEach(t=>t.stop());return;}audioStream=requested;
+  if(!$('reconnectRoom').disabled)$('reconnectStatus').textContent='';
+  requested.getAudioTracks()[0]?.addEventListener?.('ended',()=>{
+   if(audioStream!==requested||finished||closing)return;
+   window.classDiagnostics?.fault('mic_error');
+   $('reconnectStatus').textContent='Microfone desconectado. Verifique o dispositivo e reconecte a chamada.';
+   toast('Microfone desconectado. Abra Configurações → Reconectar chamada.');
+  },{once:true});
   window.meetingDevices?.refresh();window.localASR?.setActive(true);await updateTracks();
   window.meetingUI.controlLabel('mic','Desligar microfone');$('mic').setAttribute('aria-pressed','true');$('mic').classList.add('selected');
  }catch(error){
@@ -542,6 +549,53 @@ async function stopMic(){
  finally{stream?.getTracks().forEach(t=>t.stop());if(audioStream===stream)audioStream=null;showMyPause();window.localASR?.setActive(false);window.meetingUI.controlLabel('mic','Ligar microfone');$('mic').setAttribute('aria-pressed','false');$('mic').classList.remove('selected');$('mediaStatus').textContent='Microfone desligado. Ligue para transcrever e traduzir.';await updateTracks().catch(()=>{});if(heartbeat)clearInterval(heartbeat);}
 }
 let micOperation;
+const reconnectRoom=$('reconnectRoom');
+function canReconnect(){
+ return !finished&&!closing&&state?.you.status==='accepted'&&!state.ended&&!state.ending;
+}
+async function renewMicrophone(){
+ // Only renew the local microphone the participant already had on.
+ // Use the same capture, caption privacy and pending-transcript path as the mic button.
+ try{await stopMic()}catch{window.speechEngine?.abort()}
+ if(canReconnect())await startMic();
+}
+reconnectRoom.onclick=async()=>{
+ if(!canReconnect()||reconnectRoom.disabled)return;
+ const status=$('reconnectStatus');
+ if(micOperation){status.textContent='Aguarde o ajuste do microfone e tente novamente.';return;}
+ reconnectRoom.disabled=true;
+ reconnectRoom.setAttribute('aria-busy','true');
+ status.textContent='Reconectando…';
+ try{
+  wakeRoom();
+  const participants=[...peers.values()];
+  // Retry playback in the click gesture, before awaiting permissions or signaling.
+  for(const p of participants){p.recovery.play();p.playScreenAudio();}
+  const attempts=participants.map(p=>p.recovery.request());
+  let micReady=true;
+  if(audioStream){
+   $('mic').disabled=true;
+   micOperation=renewMicrophone().catch(()=>{micReady=false}).finally(()=>{
+    micOperation=null;
+    $('mic').disabled=!canReconnect();
+   });
+  }
+  const [results]=await Promise.all([Promise.allSettled(attempts),micOperation]);
+  if(!canReconnect())return;
+  if(!micReady||audioStream?.getAudioTracks()[0]?.readyState==='ended'){
+   status.textContent='Microfone indisponível. Confira a permissão e selecione o microfone em Áudio e vídeo.';
+  }else if(!participants.length){
+   status.textContent='Aguardando outro participante para conectar a chamada.';
+  }else if(results.some(r=>r.status==='rejected'||!r.value)){
+   status.textContent='Não foi possível iniciar outra tentativa agora. Aguarde alguns segundos e tente novamente.';
+  }else{
+   status.textContent='Reconexão solicitada. Teste o som com a outra pessoa.';
+  }
+ }finally{
+  reconnectRoom.disabled=false;
+  reconnectRoom.setAttribute('aria-busy','false');
+ }
+};
 $('mic').onclick=()=>{if(micOperation)return micOperation;if(state.lesson?.captionsEnabled!==false&&!profile?.remoteTranslation&&!audioStream&&!$('prepareTranslate').disabled)$('prepareTranslate').click();micOperation=busy($('mic'),()=>audioStream?stopMic():startMic()).finally(()=>micOperation=null);return micOperation;};
 $('sendMessage').onclick=()=>busy($('sendMessage'),async()=>{const draft=$('message').value,text=draft.trim();if(!text)return;await postText(text,'typed');if($('message').value===draft)$('message').value=''});
 function configureTranslationUI(){

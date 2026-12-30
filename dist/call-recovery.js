@@ -29,18 +29,21 @@
       timer=setTimeout(()=>{timer=null;void request(false)},ms);
     }
     async function request(manual=true){
-      if(!alive()||busy||Date.now()-lastAttempt<4000)return;
-      if(!manual&&pc.connectionState==='connected')return;
+      if(!alive()||busy||Date.now()-lastAttempt<4000)return false;
+      if(!manual&&pc.connectionState==='connected')return false;
       clearTimeout(timer);timer=null;
       lastAttempt=Date.now();busy=true;attempts++;
       reconnect.disabled=true;
-      info.textContent='Reconectando…';
+      if(pc.connectionState!=='connected')info.textContent='Reconectando…';
       note('rtc_restart');
-      try{await restart()}
-      catch{if(alive())reconnect.hidden=false}
+      try{return (await restart())!==false}
+      catch{if(alive())reconnect.hidden=false;return false}
       finally{
         busy=false;reconnect.disabled=false;
-        if(alive()&&pc.connectionState!=='connected'){
+        if(alive()&&pc.connectionState==='connected'){
+          attempts=0;
+          info.textContent='Conectado';
+        }else if(alive()){
           reconnect.hidden=false;
           schedule(12000);
         }
