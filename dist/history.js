@@ -19,6 +19,10 @@
     return el;
   };
   const pair = room => [language(room.teacher_language), language(room.student_language)].filter(Boolean).join(' ⇄ ');
+  const roster = room => {
+    const names = (room?.students || []).filter(name => typeof name === 'string' && name.trim());
+    return names.length ? tr(names.length === 1 ? 'Aluno · ' : 'Alunos · ', '学生 · ') + names.join(tr(', ','、')) : '';
+  };
   const duration = room => {
     if (!room.ended_at || !room.started_at) return '';
     const minutes = (Date.parse(room.ended_at) - Date.parse(room.started_at)) / 60000;
@@ -35,13 +39,15 @@
     const locale = document.documentElement.lang = tr('pt-BR','zh-CN');
     dates = new Intl.DateTimeFormat(locale,{dateStyle:'short',timeStyle:'short',hour12:false});
     times = new Intl.DateTimeFormat(locale,{timeStyle:'medium',hour12:false});
-    $('heading').textContent = tr('Histórico de aulas','课堂记录');
+    $('heading').textContent = tr('Minhas aulas','我的课堂');
     document.title = 'Aula Global · ' + $('heading').textContent;
     $('language').textContent = tr('中文','PT');
     $('language').title = tr('切换到中文','Mudar para português');
     $('language').setAttribute('aria-label', $('language').title);
     $('backText').textContent = tr('Voltar','返回');
-    $('lessons').textContent = tr('Minhas aulas','我的课堂');
+    $('lessons').textContent = tr('Histórico','课堂记录');
+    $('repeatLabel').textContent = tr('Repetir configuração','沿用设置开新课');
+    $('repeat').title = tr('Preparar uma nova aula com este título e estes idiomas','使用本课标题和语言设置准备新课');
     $('refresh').title = tr('Atualizar','刷新');
     $('refresh').setAttribute('aria-label', $('refresh').title);
     $('downloadLabel').textContent = tr('Baixar transcrição','下载课堂记录');
@@ -76,7 +82,10 @@
       const button = node('button');
       button.translate = false;
       button.setAttribute('aria-pressed', String(room === selected));
-      button.append(node('small', metadata(room)), node('strong', room.title), node('small', pair(room)));
+      button.append(node('small', metadata(room)), node('strong', room.title));
+      const names = roster(room);
+      if (names) button.append(node('small',names,'roster'));
+      button.append(node('small', pair(room)));
       button.onclick = () => openRoom(room);
       frag.append(button);
     }
@@ -91,6 +100,9 @@
     $('label').textContent = selected ? pair(selected) : '';
     $('when').textContent = selected ? metadata(selected) : '';
     $('title').textContent = selected?.title || '';
+    $('participants').textContent = roster(selected);
+    $('repeat').disabled = !selected || !language(selected.teacher_language) || !language(selected.student_language);
+    $('repeatNote').textContent = '';
     $('download').disabled = $('query').disabled = !items.length || status !== 'ready';
     const messages = {
       loading:tr('Carregando…','正在加载…'),
@@ -222,6 +234,16 @@
   $('refresh').onclick = () => list(offset,selected?.id);
   $('query').oninput = render;
   $('download').onclick = download;
+  $('repeat').onclick = () => {
+    if (!selected || $('repeat').disabled || !/^[a-f0-9]{48}$/.test(selected.id)) return;
+    try {
+      // One-shot lookup on the home page. No title, student or invitation in the URL.
+      window.sessionStorage.setItem('aula:setup',selected.id);
+      window.location.assign('/');
+    } catch {
+      $('repeatNote').textContent = tr('Permita o armazenamento temporário neste navegador para repetir a configuração.','请允许浏览器临时存储，以便沿用本课设置。');
+    }
+  };
   window.addEventListener('pagehide', () => { rooms = []; reset(null); renderList(); });
   window.addEventListener('pageshow', event => { if (event.persisted) list(0); });
   localize();

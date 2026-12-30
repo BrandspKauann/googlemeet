@@ -50,7 +50,7 @@
     if(busy||!save||current?.you?.role!=='teacher'||current?.ended||current?.ending)return;
     busy=true;message.textContent='';render();
     try{const result=await save(patch);if(result?.lesson)sync({...current,...result});}
-    catch(error){message.textContent=error.message||words().error;}
+    catch{message.textContent=words().error;}
     finally{busy=false;render();}
   }
   toggle.onclick=()=>persist({action:read().status==='running'?'pause':read().status==='paused'?'resume':'start'});

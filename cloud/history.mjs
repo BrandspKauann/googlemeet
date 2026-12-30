@@ -30,11 +30,24 @@ export async function writeDiagnostics(query,room,member,b,fail){
  return {ok:true};
 }
 export async function readHistory(query,owner,route,params,fail){
+ if(route==='history/template'){
+  const selected=params.get('lesson');
+  if(selected!==null&&!/^[a-f0-9]{48}$/.test(selected))fail(400,'Aula inválida.');
+  // Copy only the title and language pair. No invitation, key, participants or permissions.
+  const [lesson]=await query(`SELECT r.title,r.student_language,
+   (SELECT language FROM ag_participants p WHERE p.room_id=r.id AND p.role='teacher' LIMIT 1) AS teacher_language
+   FROM ag_rooms r WHERE r.owner_id=$1 AND ($2::text IS NULL OR r.id=$2)
+   ORDER BY r.started_at DESC,r.id DESC LIMIT 1`,[owner,selected]);
+  if(selected&&!lesson)fail(404,'Aula não encontrada.');
+  return {lesson:lesson||null};
+ }
  if(route==='history'){
   const offset=Number(params.get('offset')||0);
   if(!Number.isSafeInteger(offset)||offset<0||offset>1e6)fail(400,'Página inválida.');
   const rows=await query(`SELECT r.id,r.title,r.started_at,r.ended_at,r.student_language,
    (SELECT language FROM ag_participants p WHERE p.room_id=r.id AND role='teacher' LIMIT 1) AS teacher_language,
+   ARRAY(SELECT DISTINCT p.name FROM ag_participants p WHERE p.room_id=r.id
+    AND p.role='student' AND p.status='accepted' AND btrim(p.name)<>'' ORDER BY p.name) AS students,
    (SELECT count(*)::int FROM ag_transcripts t WHERE t.room_id=r.id) AS total
    FROM ag_rooms r WHERE r.owner_id=$1 ORDER BY r.started_at DESC,r.id DESC LIMIT 21 OFFSET $2`,[owner,offset]);
   return {rooms:rows.slice(0,20),more:rows.length>20};

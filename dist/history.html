@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Aula Global · Histórico de aulas</title>
+<title>Aula Global · Minhas aulas</title>
 <style>
 @font-face{font-family:Onest;src:url(onest.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:Outfit;src:url(outfit.woff2) format("woff2");font-weight:100 900;font-display:swap}
@@ -49,6 +49,13 @@ section{padding:24px;overflow-wrap:anywhere}
 .room-heading>div{min-width:0;flex:1 1 230px}
 #label{color:#5942d9;font-size:14px;font-weight:600}
 #title{font-size:24px;margin:5px 0}
+#participants,.roster{color:#484566;font-weight:550;overflow-wrap:anywhere}
+.roster{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.room-heading .lesson-actions{display:flex;flex-wrap:wrap;gap:8px;flex:0 1 auto}
+#repeat{min-height:44px;color:#4934c8;background:#f3f1ff;border:1px solid #e5e0ff;border-radius:22px}
+#repeat:hover{background:#ebe7ff}
+#repeatNote{margin-top:9px}
+#repeatNote:empty,#participants:empty{display:none}
 #download{color:#fff;background:var(--accent);border:0;padding-inline:17px;min-height:44px;border-radius:22px}
 #download:enabled:hover{background:#4833d0}
 .bar{margin-top:20px;background:#f7f7fc;border-radius:16px;padding:2px 13px;color:var(--muted);border:1px solid var(--line)}
@@ -74,7 +81,8 @@ article .translation{color:#545671;font-size:15px}
   #query{font-size:16px}.brand{font-size:20px}.brand svg{width:31px;height:31px;margin-right:6px}
   .actions{gap:6px}.actions>*{padding:7px 10px}
 }
-@media(max-width:420px){#back svg{display:none}header{padding:10px}#download{width:100%}}
+@media(max-width:520px){.lesson-actions,#repeat,#download{width:100%}}
+@media(max-width:420px){#back svg{display:none}header{padding:10px}}
 </style>
 </head>
 <body>
@@ -85,10 +93,10 @@ article .translation{color:#545671;font-size:15px}
     <a id="back" href="/"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg><span id="backText">Voltar</span></a>
   </div>
 </header>
-<h1 id="heading">Histórico de aulas</h1>
+<h1 id="heading">Minhas aulas</h1>
 <div class="layout">
   <aside>
-    <div class="side-title"><h2 id="lessons">Minhas aulas</h2>
+    <div class="side-title"><h2 id="lessons">Histórico</h2>
       <button id="refresh" aria-label="Atualizar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></svg></button>
     </div>
     <div id="list"></div><p id="empty" hidden></p>
@@ -97,15 +105,19 @@ article .translation{color:#545671;font-size:15px}
   <section>
     <div id="details" hidden>
       <div class="room-heading">
-        <div><small id="label"></small><h2 id="title" translate="no"></h2><small id="when"></small></div>
-        <button id="download" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span id="downloadLabel">Baixar transcrição</span></button>
+        <div><small id="label"></small><h2 id="title" translate="no"></h2><small id="participants" translate="no" dir="auto"></small><small id="when"></small></div>
+        <div class="lesson-actions">
+          <button type="button" id="repeat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6M9 12h6m-3-3v6"/></svg><span id="repeatLabel">Repetir configuração</span></button>
+          <button id="download" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span id="downloadLabel">Baixar transcrição</span></button>
+        </div>
       </div>
+      <small id="repeatNote" role="status"></small>
       <div class="bar"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="query" disabled autocomplete="off"><span id="summary" aria-live="polite"></span></div>
     </div>
     <p id="note" role="status"></p><div id="rows" translate="no"></div>
   </section>
 </div>
 </main>
-<script src="durable.js"></script><script src="security.js?v=log1"></script><script src="history.js?v=teacher3"></script>
+<script src="durable.js"></script><script src="security.js?v=log1"></script><script src="history.js?v=teacher4"></script>
 </body>
 </html>

@@ -1,0 +1,38 @@
+#authForm #forgotAccount,#createForm #manageAccount {
+  display:block;background:none;box-shadow:none;color:#5947c8;border:0;min-height:32px;
+  font-size:14px;line-height:1.4;border-radius:9px;padding:4px 2px;font-weight:600
+}
+#authForm #forgotAccount{margin:4px 0 0 auto;width:auto}
+#authForm:has(#signupInvite:not([hidden])) #forgotAccount{display:none}
+#createForm #manageAccount{margin:2px auto 5px}
+#authForm #forgotAccount:hover,#createForm #manageAccount:hover,.ag-policy-links a:hover{text-decoration:underline}
+.ag-policy-links{display:flex;gap:6px 15px;justify-content:center;align-items:center;flex-wrap:wrap;padding:10px 0 0}
+.ag-policy-links a{font-size:12px;font-weight:550;color:#555277;text-underline-offset:3px;text-decoration:none}
+#dueto>.ag-policy-links{padding:16px 0 0}
+#accountDialog {
+  padding:26px;width:min(424px,calc(100vw - 28px));max-height:calc(100dvh - 32px);overflow:auto;
+  border:1px solid #e3e2f5;border-radius:26px;background:white;margin:auto;color:#1a1736;
+  box-shadow:0 24px 80px #16144338;font:15px/1.45 Onest,"Microsoft YaHei",system-ui,sans-serif
+}
+#accountDialog::backdrop{background:#1712396e;backdrop-filter:blur(5px)}
+#accountDialog *{box-sizing:border-box}
+#accountDialog .ag-account-head{display:flex;align-items:center;justify-content:space-between;color:#5945d3;font-weight:750;letter-spacing:-.3px}
+#accountDialog h2{font-size:23px;letter-spacing:-.6px;margin:8px 0 16px;line-height:1.2;outline:none}
+#accountDialog p{font-size:14px;color:#514f70;margin:12px 0 16px;line-height:1.5}
+#accountDialog .ag-account-tabs{display:grid;grid-template-columns:1.25fr 1fr;gap:4px;background:#f0effa;border-radius:15px;padding:4px}
+#accountDialog button{width:100%;margin:0;display:block;box-shadow:none;min-height:40px;color:#474366;background:none;border:0;font-size:14px;padding:7px 10px;border-radius:11px;font-weight:650}
+#accountDialog #closeAccount{min-height:34px;width:auto;background:#f2f1fb}
+#accountDialog .ag-account-tabs [aria-pressed="true"]{background:white;color:#5240cd;box-shadow:0 1px 4px #39307318}
+#accountDialog label{display:block;font-size:14px;font-weight:600;margin:12px 0;color:#343050}
+#accountDialog input{display:block;border:1px solid #dad7ec;background:#fafafe;width:100%;padding:0 12px;font-size:16px;margin:6px 0 0;min-height:45px;border-radius:12px;color:#201e39}
+#accountDialog .primary{min-height:46px;color:#fff;background:#5b46e7;border-radius:24px;font-size:15px;margin-top:18px}
+#accountDialog .primary:hover{background:#4a34ce}
+#accountDialog code{display:block;overflow-wrap:anywhere;background:#f3f2fc;padding:14px;font:600 15px/1.65 monospace;border-radius:12px;user-select:all}
+#accountDialog details{margin-top:16px;font-size:14px;color:#5843cc}
+#accountDialog summary{cursor:pointer}
+#accountDialog .ag-account-error{color:#aa2c45}
+#accountDialog .ag-account-error:empty{display:none}
+#accessDialog #accessError.password-updated{color:#226856}
+#meeting .translation-privacy .ag-policy-links{justify-content:flex-start}
+#accountDialog :is(input,button,summary,code):focus-visible{outline:3px solid #9387ff;outline-offset:2px}
+@media(max-width:480px){#accountDialog{padding:18px}#accountDialog h2{font-size:20px}}

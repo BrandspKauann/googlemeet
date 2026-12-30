@@ -49,7 +49,7 @@
  function loadGuide(key,file){
   if(window[key])return Promise.resolve(window[key]);
   return new Promise((resolve,reject)=>{
-   const script=node('script');script.src=file+'?v=cc3';
+   const script=node('script');script.src=file+'?v=pro7';
    script.onload=()=>{script.remove();window[key]?.length?resolve(window[key]):reject(Error('guide'))};
    script.onerror=()=>{script.remove();reject(Error('load'))};
    document.head.append(script);
@@ -265,6 +265,7 @@
   for(const [position,a] of group.articles.entries()){
    const row=node('details','sc-article'),summary=node('summary'),body=node('div','sc-body'),steps=node('ol');
    row.dataset.article=String(position);
+   if(a.id)row.dataset.guide=a.id;
    summary.append(node('span','',a.title[lang]),icon('down'));
    for(const step of a.steps)steps.append(rich('li','',step[lang]));
    body.append(steps);
@@ -311,5 +312,14 @@
   if(dialog?.open&&lang!==language())openTranslated();
  }).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  function openTranslated(){dialog.close();open();}
- window.roomSupport={sync,waiting};
+ async function translationHelp(){
+  if(!allowed)return;
+  open();
+  if(!catalog){prepare();await loading;}
+  if(!allowed||!dialog?.open||!catalog)return;
+  search.value='';tab=1;section='translation';render();
+  const guide=content.querySelector('[data-guide="restoreCaptions"]');
+  if(guide){guide.open=true;guide.querySelector('summary').focus();}
+ }
+ window.roomSupport={sync,waiting,translationHelp};
 })();

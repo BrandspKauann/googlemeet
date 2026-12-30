@@ -26,7 +26,7 @@
   const status = message => { el('lessonStatus').textContent = message || ''; };
   const reportError = message => { status(message); if (el('mediaStatus')) el('mediaStatus').textContent = message; };
   const isTeacher = () => current?.you?.role === 'teacher';
-  const tr = (pt, zh) => document.documentElement.lang.startsWith('zh') ? zh : pt;
+  const tr = (pt, zh) => document.documentElement?.lang?.startsWith('zh') ? zh : pt;
   let pendingVideo;
   function cancelVideo() { pendingVideo?.abort(); }
   const active = () => !!(current?.presenting ?? current?.teacherPresenting) && current.you?.status === 'accepted' && !current.ended && !disposed;
@@ -160,12 +160,12 @@
       if (pendingVideo) throw error; // The previous material is still live.
       deckActive = false; window.classActivities?.pageChanged(); controller?.close();
       if (standalone) throw Error(tr('Não foi possível apresentar o vídeo. Tente de novo.', '无法演示视频，请重试。'));
-      reportError(error.message || 'Não foi possível abrir. Tente exportar o PowerPoint como PDF.');
+      reportError(window.lessonDeck.messageFor(error));
     } finally { pendingVideo = null; startingDeck = false; loading = false; openButton.disabled = false; el('lessonImport').disabled = false; el('lessonFile').value = ''; }
   }
   openButton.onclick = () => el('lessonFile').click(); el('lessonImport').onclick = openButton.onclick;
   el('lessonFile').onchange = () => loadFiles([...el('lessonFile').files]);
-  const turn = async method => { if (loading || !deckActive || controller?.format === 'video' || !isTeacher()) return; loading = true; try { await controller[method](); } catch (error) { status(error.message); } finally { loading = false; } };
+  const turn = async method => { if (loading || !deckActive || controller?.format === 'video' || !isTeacher()) return; loading = true; try { await controller[method](); } catch (error) { status(window.lessonDeck.messageFor(error)); } finally { loading = false; } };
   el('lessonPrevious').onclick = () => turn('previous'); el('lessonNext').onclick = () => turn('next');
   el('lessonStudentNotes').onchange = () => {
     if (!isTeacher() || !active()) return;
@@ -264,7 +264,7 @@
     if (typeof hooks?.postNote !== 'function') { taskStatus.textContent = 'O envio de tarefas não está disponível nesta sala.'; return; }
     taskSend.disabled = true; taskStatus.textContent = 'Enviando para a conversa da aula…';
     try { const result = await hooks.postNote('Resumo e tarefas\n\n' + text); if (result === false) throw Error('Não foi possível enviar agora.'); taskStatus.textContent = 'Incluído na conversa. Confira o estado de salvamento da aula.'; taskDraft.value = ''; }
-    catch (error) { taskStatus.textContent = error.message || 'Não foi possível enviar. Seu rascunho foi mantido.'; }
+    catch { taskStatus.textContent = tr('Não foi possível enviar. Seu rascunho foi mantido.', '暂时无法发送，草稿已保留。'); }
     finally { taskSend.disabled = false; }
   };
   function stopDeck() { cancelVideo(); if (!deckActive) return; deckActive = false; window.classActivities?.pageChanged(); controller?.close(); el('lessonSlides').hidden = true; }
@@ -284,7 +284,7 @@
     async navigate(index){
       if(loading||!isTeacher()||!this.deck()||controller.format==='video'||!Number.isInteger(index)||index<0||index>=controller.count)return false;
       loading=true;
-      try{return await controller.go(index);}catch(error){reportError(error.message);return false;}finally{loading=false;}
+      try{return await controller.go(index);}catch(error){reportError(window.lessonDeck.messageFor(error));return false;}finally{loading=false;}
     },
     configure(value) { hooks = value; }, sync, receive, peerReady, stopDeck, destroy};
 })();

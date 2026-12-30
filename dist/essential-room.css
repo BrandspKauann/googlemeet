@@ -224,9 +224,20 @@ body.in-meeting #meeting:not([hidden]){
   position:absolute;bottom:calc(var(--y) + clamp(70px,10vh,96px));left:50%;transform:translateX(-50%);
   max-width:90%;border-radius:18px;z-index:32;box-shadow:var(--panel);display:flex;gap:6px
 }
-#meeting .essential-retry:not(:has(button:not([hidden]))),#meeting .room>#backgroundBlurStatus:empty{display:none}
+#meeting .essential-retry:not(:has(:is(#retryCaptions,#quickTranslate):not([hidden]))),#meeting .room>#backgroundBlurStatus:empty{display:none}
 #meeting .room>#backgroundBlurStatus:not(:empty){padding:8px 18px;color:white;background:#302c50f2;font-size:14px}
 #meeting .essential-retry button{background:var(--accent);color:white;border:none;padding:10px 18px;border-radius:24px}
+#meeting .essential-retry{
+  background:white;color:var(--ink);border:1px solid var(--line);padding:10px 14px;
+  width:max-content;align-items:center;justify-content:center;gap:9px;box-sizing:border-box;
+  flex-wrap:wrap;font:560 14px/1.4 Onest,"Microsoft YaHei",sans-serif
+}
+#meeting .essential-retry:not(:has(#retryCaptions:not([hidden]))) :is([role=status],#captionSupport){display:none}
+#meeting .essential-retry #captionSupport{display:flex;align-items:center;gap:6px;background:var(--light);color:#4835bd}
+#meeting #captionSupport svg{width:17px;height:17px}
+#meeting .essential-retry button{font-size:14px;min-height:40px}
+#meeting .essential-retry [role=status]{max-width:260px}
+@media(max-width:680px){#meeting .essential-retry [role=status]{flex-basis:100%;max-width:100%;text-align:center}}
 #meeting #lessonPanel:not([hidden]){display:flex;flex-direction:column;gap:14px;position:absolute;inset:12px 12px 12px auto;
   z-index:62;width:min(392px,calc(100% - 24px));height:auto;max-height:none;padding:22px;
   overflow-y:auto;box-shadow:0 12px 80px #17132d30;border:1px solid var(--line);border-radius:26px;background:white}
@@ -260,7 +271,15 @@ body.in-meeting #meeting:not([hidden]){
 #meeting #lessonPanel .essential-options button:hover{filter:brightness(.95)}
 #meeting #lessonPanel #reconnectRoom{grid-column:1/-1;background:var(--light);color:#4938c4}
 #meeting :is(#reconnectRoom,#reportAudio,#testMic) svg{width:18px;height:18px;flex:none}
-#meeting .essential-options:has(#reportAudio[hidden]) #testMic{grid-column:1/-1}
+#meeting #lessonPanel :is(#settingsFilters,#settingsHelp,#reportAudio,.room-diagnostics,.translation-privacy){grid-column:1/-1;min-width:0}
+#meeting #lessonPanel .essential-options:has(#settingsMaterials[hidden]) #settingsPresent{grid-column:1/-1}
+#meeting #lessonPanel .essential-options .translation-privacy{background:#f7f7fd;border-radius:12px;padding:12px;margin:0;color:var(--ink)}
+#meeting #lessonPanel .translation-privacy summary{cursor:pointer;font:560 14px/1.4 Onest,"Microsoft YaHei",sans-serif}
+#meeting #lessonPanel .translation-privacy small{font-size:13px;line-height:1.5}
+#meeting #lessonPanel .livebox.room-diagnostics{padding:0;margin:0;background:none;border:0}
+#meeting #lessonPanel .livebox.room-diagnostics :is(h3,.translation-hint,#lessonVoicePolicy){display:none}
+#meeting #lessonPanel .essential-options button svg{flex:none}
+#meeting #lessonPanel .essential-options button[hidden],#meeting .essential-retry button[hidden]{display:none!important}
 #meeting #reconnectRoom[aria-busy=true] svg{animation:call-refresh 1.1s linear infinite}
 @keyframes call-refresh{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#meeting #reconnectRoom[aria-busy=true] svg{animation:none}}

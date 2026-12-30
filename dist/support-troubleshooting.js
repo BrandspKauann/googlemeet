@@ -368,10 +368,11 @@ window.supportTroubleshooting = [
         keywords: 'sem tradução do vídeo mandarim som tela PPTX MP4 vídeo legenda chinês 共享音频 中文 视频字幕 字幕不显示'
       },
       {
+        id: 'restoreCaptions',
         title: ['As legendas pararam ou só aparece o original', '字幕停止更新，或只显示原文'],
         steps: [
           ['Faça uma pausa no fim da frase e confira se a tradução aparece. Se só uma voz estiver faltando, peça a essa pessoa que teste o microfone.', '说完一句话后停顿一下，看看译文是否出现。如果只有一人的发言缺失，请那个人测试麦克风。'],
-          ['Se aparecer **Reconectar legendas**, clique uma vez e aguarde. Se a tela oferecer **Tentar tradução novamente**, use essa opção.', '如果出现**重新连接字幕**，点击一次并等待。如果看到**重试翻译**，请点击重试。'],
+          ['No aviso de interrupção, clique em **Tentar novamente** e aguarde a próxima fala. A chamada continua. Se a opção **Tentar tradução novamente** aparecer, clique nela.', '在中断提示中点击**重试**，等下一句话出现。通话不会中断。如果出现**重试翻译**，请点击该按钮。'],
           ['Enquanto aguarda, digite as palavras importantes em **Conversa** e confirme se o aluno recebeu.', '等待期间，可以在**对话**里输入关键词，向学生确认是否收到。']
         ],
         keywords: 'atraso travou indisponível reconectar reconhecimento sem tradução tradução não aparece tradução não funciona 没有翻译 看不到翻译 翻译不显示 延迟 卡住 原文 重连',

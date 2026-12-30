@@ -15,15 +15,24 @@
   lastPair.hidden = true;
   lastPair.dataset.userContent = 'true';
   language.closest('fieldset').append(lastPair);
-  let accountKey, previousPair, edited = false;
+  const title = $('roomTitle');
+  let accountKey, previousPair, previousTitle, edited = false, titleEdited = false, fromHistory = false;
   const validPair = pair => Array.isArray(pair) && pair.length === 2 &&
     [language, target].every((field, i) => [...field.options].some(option => option.value === pair[i]));
   function updateLastPair() {
     lastPair.hidden = !previousPair;
     if (!previousPair) return;
-    lastPair.disabled = previousPair[0] === language.value && previousPair[1] === target.value;
-    lastPair.textContent = lastPair.disabled ? text('Idiomas da última aula aplicados', '已沿用上次的课堂语言') :
-      text('Repetir idiomas da última aula', '使用上次的课堂语言');
+    lastPair.disabled = previousPair[0] === language.value && previousPair[1] === target.value &&
+      (!previousTitle || previousTitle === title.value);
+    if (previousTitle) {
+      lastPair.textContent = lastPair.disabled ? text('Configuração aplicada', '已沿用课堂设置') :
+        fromHistory ? text('Repetir configuração escolhida', '使用所选课堂设置') : text('Repetir última configuração', '沿用上次课堂设置');
+      lastPair.title = text('Usar o mesmo título e os mesmos idiomas em uma nova sala','在新课堂中沿用标题和语言设置');
+    } else {
+      lastPair.textContent = lastPair.disabled ? text('Idiomas da última aula aplicados', '已沿用上次的课堂语言') :
+        text('Repetir idiomas da última aula', '使用上次的课堂语言');
+      lastPair.title = '';
+    }
   }
   function applyPair(pair) {
     [language.value, target.value] = pair;
@@ -31,7 +40,13 @@
     updateLastPair();
   }
   const defaults = () => document.documentElement.lang.startsWith('zh') ? ['zh', 'pt'] : ['pt', 'zh'];
-  lastPair.onclick = () => { if (previousPair) applyPair(previousPair); };
+  title.addEventListener('input', () => { titleEdited = true; updateLastPair(); });
+  lastPair.onclick = () => {
+    if (!previousPair) return;
+    edited = true;
+    if (previousTitle) { title.value = previousTitle; titleEdited = true; }
+    applyPair(previousPair);
+  };
   for (const field of [language, target]) field.addEventListener('change', () => {
     edited = true;
     updateLastPair();
@@ -48,24 +63,48 @@
       return 'aula:languages:' + [...new Uint8Array(digest)].map(n => n.toString(16).padStart(2, '0')).join('');
     } catch { return null; }
   }
-  // Save only the language pair after a successful creation. This never contains a
-  // participant's name, the title, credentials or a link to the previous classroom.
+  // Only language codes are cached. Titles come from the authenticated owner's
+  // metadata, and are applied only on explicit request (here or in My Classes).
   window.lessonPreferences = {
     async signIn(email) {
-      edited = false;
-      previousPair = null;
+      edited = titleEdited = fromHistory = false;
+      previousPair = previousTitle = null;
+      title.value = text('Minha aula','我的课堂');
       applyPair(defaults());
+      let requested;
+      try {
+        requested = window.sessionStorage.getItem('aula:setup');
+        window.sessionStorage.removeItem('aula:setup');
+      } catch {}
+      if (!/^[a-f0-9]{48}$/.test(requested || '')) requested = null;
       const pending = accountKey = keyFor(email);
       const key = await pending;
-      if (!key || pending !== accountKey) return;
+      if (pending !== accountKey) return;
       try {
-        const saved = JSON.parse(localStorage.getItem(key));
+        const saved = key && JSON.parse(localStorage.getItem(key));
         if (validPair(saved)) {
           previousPair = saved;
           if (!edited) applyPair(saved);
           else updateLastPair();
         }
       } catch { /* Private browsing may disallow storage. */ }
+      if (typeof api !== 'function' || !email) return;
+      try {
+        const {lesson} = await api('history/template' + (requested ? '?lesson=' + requested : ''),undefined,true);
+        if (pending !== accountKey || roomId) return;
+        if (!lesson) return;
+        const pair = [lesson.teacher_language, lesson.student_language];
+        if (!validPair(pair)) throw Error();
+        previousPair = pair;
+        previousTitle = typeof lesson.title === 'string' ? lesson.title.slice(0,100) : null;
+        fromHistory = !!requested;
+        if (requested && previousTitle && !titleEdited) title.value = previousTitle;
+        if (!edited) applyPair(pair);
+        else updateLastPair();
+      } catch {
+        if (requested && pending === accountKey && !roomId) $('lobbyStatus').textContent =
+          text('Não foi possível repetir a configuração. Confira os campos antes de criar a aula.', '无法沿用课堂设置，请在创建课堂前检查各项内容。');
+      }
     },
     async remember() {
       const pair = [language.value, target.value];

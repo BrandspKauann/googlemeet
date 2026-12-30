@@ -185,7 +185,9 @@ body:not(.class-entry) #lobby .lobbycard:has(#lobbyStatus:not(:empty)){display:b
   justify-self:start;min-height:34px;padding:4px 0;margin:6px 0 -4px;
   border:0;background:transparent;color:#5140c8;font-size:13px;font-weight:600;text-align:left
 }
-#lobby #lastLessonLanguages:enabled:hover{text-decoration:underline}
+#lobby #lastLessonLanguages:enabled{border-radius:12px;padding:5px 10px;background:#eeebff;max-width:100%;white-space:normal}
+#lobby #lastLessonLanguages:enabled:hover{background:#e4deff}
+#lobby #lastLessonLanguages:focus-visible{outline:2px solid #604af2;outline-offset:2px}
 #lobby #lastLessonLanguages:enabled:before{content:'↺';font-size:18px}
 #lobby #lastLessonLanguages:disabled{color:#535470;cursor:default;opacity:1}
 #lobby #lastLessonLanguages:disabled:before{content:'✓';font-size:14px;color:#5341cb}

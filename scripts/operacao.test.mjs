@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
 import {report} from './operacao.mjs';
+import {renderDashboard,saveDashboard,readLimits} from './operacao-html.mjs';
+import {mkdtemp,stat,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 
 test('operator view reports presence, stale/ended rooms and alert totals without returning classroom or user data', async t=>{
   const db = new PGlite();
@@ -40,6 +44,7 @@ test('operator view reports presence, stale/ended rooms and alert totals without
   assert.deepEqual(data.staff[0],{Docente:'1111111111',Salas:3,Ativas:1,Entradas:3,Online:1});
   assert.equal(data.staff[1].Salas,0);
   assert.deepEqual(data.faults.map(r=>r.Eventos),[2]);
+  assert.equal(data.faults[0].Área,'Microfone');
   assert.doesNotMatch(JSON.stringify(data),/secret|private|@example|[0-9a-f]{48}/i);
 });
 
@@ -78,4 +83,36 @@ test('bounded quota marks incomplete reports, API failures do not become zero ch
   assert.ok(!('USD' in missing.staff[0]));
   assert.doesNotMatch(JSON.stringify(missing),/secret/);
   await assert.rejects(report({query,days:31}),/dias/);
+});
+
+test('private dashboard only renders known metadata, rejects injected markup, and flags absent prices and limits',async()=>{
+  const incidents=[{code:'camera_permission',total:1},{code:'rtc_failed',total:3},{code:'secret',total:6}];
+  const data=await report({query:sql=>sql.includes('ag_rooms')?query(sql):incidents});
+  assert.deepEqual(data.faults.map(row=>row.Área),['Câmera','Conexão']);
+  data.staff[0].email='secret';
+  data.faults[0].Alerta='<img src="a" onerror=alert(1)>';
+  const html=renderDashboard(data);
+  assert.match(html,/&lt;img src=&quot;a&quot;/);
+  assert.doesNotMatch(html,/<img|<script|secret|[a-f0-9]{48}|US\$\s*0/);
+  assert.match(html,/default-src 'none'/);
+  assert.match(html,/Sem leitura de saldo e limites/);
+  assert.match(html,/Consumo não consultado/);
+  assert.match(html,/3<\/b>/);
+});
+
+test('manual values require a real date, separate missing from zero and carry no other environment values',()=>{
+  const values={AULA_OPERACAO_SALDO_USD:'0',AULA_OPERACAO_CANAIS:'25',AULA_OPERACAO_LIMITE_USD:'1e10',DATABASE_URL:'never'};
+  assert.equal(readLimits(values),null);
+  assert.equal(readLimits({...values,AULA_OPERACAO_DATA:'2025-02-30'}),null);
+  assert.deepEqual(readLimits({...values,AULA_OPERACAO_DATA:'2025-02-19'}),{balance:0,streams:25,spending:null,date:'19/02/2025'});
+});
+
+test('private snapshots stay outside the repo and do not overwrite each other',async t=>{
+  const profile=await mkdtemp(join(tmpdir(),'aula-operacao-'));
+  t.after(()=>rm(profile,{recursive:true,force:true}));
+  const first=await saveDashboard('one',profile),second=await saveDashboard('two',profile);
+  assert.notEqual(first,second);
+  assert.equal(readFileSync(first,'utf8'),'one');
+  if(process.platform!=='win32')assert.equal((await stat(first)).mode&0o077,0);
+  await assert.rejects(saveDashboard('never',new URL('../dist',import.meta.url)),/Pasta pública/);
 });

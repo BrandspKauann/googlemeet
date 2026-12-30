@@ -64,7 +64,7 @@
     result.textContent=opened?'':tr('Aguarde e tente abrir o vídeo novamente.','请稍后重新打开视频。');
    } catch(err) {
     result.setAttribute('role','alert');
-    result.textContent=err.message||tr('Não foi possível abrir o vídeo.','无法打开视频。');
+    result.textContent=window.lessonDeck.messageFor(err,tr('Não foi possível abrir o vídeo. Confira o arquivo e tente novamente.','无法打开视频，请检查文件后重试。'));
    } finally {file.disabled=movieButton.disabled=false;}
   };
   const objective=make('input');objective.placeholder=tr('Objetivo da atividade','练习目标');objective.maxLength=120;objective.value=goal;objective.oninput=()=>goal=objective.value;

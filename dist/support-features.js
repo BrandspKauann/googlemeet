@@ -2,8 +2,18 @@ window.supportFeatures = [
   {
     id: 'start',
     title: ['Primeiros passos', '课堂入门'],
-    description: ['Convite, entrada, duração e idioma da sala', '邀请学生、批准加入、计时和切换界面语言'],
+    description: ['Configurações, convite, entrada, duração e idioma da sala', '课堂设置、邀请学生、批准加入、计时和切换界面语言'],
     articles: [
+      {
+        title: ['Onde encontro os ajustes da sala?', '在哪里调整课堂设置？'],
+        steps: [
+          ['Clique em **Configurações** no alto da sala. Em **Áudio e câmera**, escolha os dispositivos e teste o microfone. Em **Aparência e filtros**, ajuste o efeito da câmera.', '点击课堂顶部的**设置**，在**音频与摄像头**中选择设备并测试麦克风。在**外观与滤镜**中调整摄像头效果。'],
+          ['Em **Idiomas e tradução**, confira os idiomas e escolha quem vê as legendas. Consulte **Privacidade** para saber como o áudio é usado.', '在**语言与翻译**中确认课堂语言，并选择字幕的可见范围。在**隐私**中了解音频的使用方式。'],
+          ['Em **Apresentação**, abra **Materiais** ou compartilhe sua tela. Em **Suporte**, encontre os guias ou reconecte a chamada.', '在**演示文稿**中打开**教学材料**或共享屏幕。在**帮助**中查阅指南或重新连接通话。']
+        ],
+        action: 'settings',
+        keywords: 'configuração ajustes filtros materiais idioma áudio sala privacidade ajuda 设置 调整 帮助 隐私 音频'
+      },
       {
         title: ['Como envio o convite ao aluno?', '如何把课堂链接发给学生？'],
         steps: [

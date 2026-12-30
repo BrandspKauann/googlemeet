@@ -2,6 +2,7 @@ import {managedTurnEnabled,relayServers} from './managed-turn.mjs';
 import {syncRoom,snapshot} from './room-sync.mjs';
 import {readHistory,writeDiagnostics} from './history.mjs';
 import {sessionToken,setSessionCookie} from './session-cookie.mjs';
+import {manageAccount} from './account.mjs';
 import {requireTeacherInvite} from './teacher-invite.mjs';
 import {supportedLanguage} from './languages.mjs';
 import {createSonioxRelay} from './soniox-relay.mjs';
@@ -44,6 +45,14 @@ export function createCloudHandler(dbProvider,{configured=true,push=null,asrRela
     if(b.mode==='register'){if(u)fail(409,'Esta conta já existe. Use Entrar.');const name=clean(b.name,60)||'Professor';const salt=id(),passwordHash=(await scrypt(password,salt,64)).toString('hex');try{u=(await query('INSERT INTO ag_users(id,email,name,salt,password_hash) VALUES($1,$2,$3,$4,$5) RETURNING *',[id(),email,name,salt,passwordHash]))[0]}catch(e){if(e.code==='23505')fail(409,'Esta conta já existe.');throw e}}
     else if(!u||!timingSafeEqual(await scrypt(password,u.salt,64),Buffer.from(u.password_hash,'hex')))fail(401,'E-mail ou senha incorretos.');
     const token=id();await query("INSERT INTO ag_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '24 hours')",[hash(token),u.id]);setSessionCookie(req,res,token);send({name:u.name});return;
+   }
+   if(['account/code','account/change','account/reset'].includes(route)){
+    if(req.method!=='POST')fail(405,'Método não permitido.');
+    if(!/^application\/json\b/i.test(req.headers['content-type']||''))fail(415,'Formato inválido.');
+    const action=route.split('/')[1];
+    const result=await manageAccount({req,query,authUser,fail,action,input:await body(req)});
+    if(action!=='code')setSessionCookie(req,res);
+    send(result);return;
    }
    if(route==='logout'){
     if(req.method!=='POST')fail(405,'Método não permitido.');

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
+import {readHistory} from './cloud/history.mjs';
+import {PGlite} from '@electric-sql/pglite';
 
 const run = (file, env) => vm.runInNewContext(fs.readFileSync(new URL('./dist/' + file + '.js', import.meta.url), 'utf8'), env);
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -57,7 +59,7 @@ test('teacher languages are local, reusable and scoped by account without saving
   assert.equal(reset.disabled,true);
 });
 
-const room = {id:'a'.repeat(48),title:'Conversação',teacher_language:'zh',student_language:'pt',started_at:'2026-01-01T10:00:00Z',ended_at:'2026-01-01T10:50:00Z'};
+const room = {id:'a'.repeat(48),title:'Conversação',teacher_language:'zh',student_language:'pt',students:['João','安'],started_at:'2026-01-01T10:00:00Z',ended_at:'2026-01-01T10:50:00Z'};
 const second = {...room,id:'b'.repeat(48),title:'Pronúncia',ended_at:null};
 async function history({locked=false, delay, status=200}={}) {
   const env = browser(), {$,window} = env;
@@ -80,8 +82,61 @@ async function history({locked=false, delay, status=200}={}) {
   const URL = {createObjectURL(blob){downloads.push(blob);return 'blob:fixture';}};
   run('history',{...env, fetch, URL, Blob, setTimeout:()=>{}});
   await settle();
-  return {$,calls,downloads};
+  return {$,calls,downloads,window};
 }
+
+test('My Classes shows only the roster in the UI and reuses the selected setup without an invitation',async()=>{
+  const {$,window} = await history();
+  assert.equal($('participants').textContent,'Alunos · João, 安');
+  $('language').click();
+  assert.equal($('participants').textContent,'学生 · João、安');
+  const storage = new Map();
+  window.sessionStorage={setItem:(key,value)=>storage.set(key,value)};
+  let path;
+  window.location={assign:url=>path=url};
+  $('repeat').click();
+  assert.equal(path,'/');
+  assert.deepEqual([...storage.entries()],[['aula:setup',room.id]]);
+  const env=browser();
+  const el=env.$, source=el('teacherLanguage'), target=el('targetLanguage');
+  source.options = target.options = ['zh','pt','yue','en'].map(value => ({value}));
+  env.window.sessionStorage={getItem:k=>storage.get(k),removeItem:k=>storage.delete(k)};
+  const routes=[];
+  const api=async route=>{routes.push(route);return {lesson:{title:room.title,teacher_language:'en',student_language:'pt'}};};
+  run('dueto',{...env,roomId:null,api,crypto:webcrypto,TextEncoder,MutationObserver:class {observe(){}}});
+  const prefs=env.window.lessonPreferences;
+  await prefs.signIn('one@example.test');
+  assert.deepEqual(routes,['history/template?lesson='+room.id]);
+  assert.equal(storage.size,0);
+  assert.equal(el('roomTitle').value,'Conversação');
+  assert.deepEqual([source.value,target.value],['en','pt']);
+  await prefs.remember();
+  assert.deepEqual([...env.saved.values()],['["en","pt"]']);
+  await prefs.signIn('one@example.test');
+  assert.equal(routes.at(-1),'history/template');
+  assert.equal(el('roomTitle').value,'我的课堂');
+  source.children[0].click();
+  assert.equal(el('roomTitle').value,'Conversação');
+});
+
+test('History returns only accepted student names and prevents reusing lessons of another account',async()=>{
+  const db = new PGlite();
+  try {
+    await db.exec(`CREATE TABLE ag_rooms(id text,owner_id text,title text,started_at timestamptz,ended_at timestamptz,student_language text);
+      CREATE TABLE ag_participants(room_id text,language text,name text,role text,status text);
+      CREATE TABLE ag_transcripts(room_id text);
+      INSERT INTO ag_rooms VALUES(repeat('a',48),'teacher','Conversação',now(),null,'pt');
+      INSERT INTO ag_participants VALUES
+       (repeat('a',48),'zh','Lin','teacher','accepted'), (repeat('a',48),'pt','João','student','accepted'),
+       (repeat('a',48),'pt','Blocked','student','rejected'), (repeat('a',48),'pt','Pending','student','pending');`);
+    const query=async(sql,p)=>(await db.query(sql,p)).rows;
+    const read=(owner,route,params={})=>readHistory(query,owner,route,new URLSearchParams(params),code=>{throw Error(String(code));});
+    assert.deepEqual((await read('teacher','history')).rooms[0].students,['João']);
+    assert.deepEqual((await read('teacher','history/template',{lesson:room.id})).lesson,{teacher_language:'zh',student_language:'pt',title:'Conversação'});
+    assert.equal((await read('other','history/template')).lesson,null);
+    await assert.rejects(read('other','history/template',{lesson:room.id}),/404/);
+  } finally { await db.close(); }
+});
 
 test('teacher archive displays names and duration, downloads all pages and localizes gaps without exporting diagnostics', async () => {
   const {$,calls,downloads} = await history();

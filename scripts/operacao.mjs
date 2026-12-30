@@ -2,12 +2,23 @@
 import {pathToFileURL} from 'node:url';
 import {diagnosticAlert} from '../cloud/history.mjs';
 import {messages} from './diagnostic-messages.mjs';
+import {renderDashboard, saveDashboard, readLimits} from './operacao-html.mjs';
 
 const DAY = 86_400_000;
-const help = 'node scripts/operacao.mjs [--dias=1..30] [--consumo] [--estado] [--todos]';
+const help = 'node scripts/operacao.mjs [--dias=1..30] [--consumo] [--estado] [--todos] [--painel]';
 const date = new Intl.DateTimeFormat('pt-BR', {timeZone:'America/Sao_Paulo', dateStyle:'short', timeStyle:'short'});
 const label = id => /^[a-f0-9]{48}$/.test(id) ? id.slice(0, 10) : '—';
 const empty = () => ({sessions:0, audioMs:0, usd:0});
+
+function group(code) {
+  if (/^(rtc_|network_|stats_)/.test(code)) return 'Conexão';
+  if (/^(camera_|blur_)/.test(code)) return 'Câmera';
+  if (/^(mic_|no_audio)/.test(code)) return 'Microfone';
+  if (/^(send_|receive_|playback_|audio_)/.test(code)) return 'Áudio';
+  if (/^(asr_|vad_|missing_|preview_|displayed_)/.test(code)) return 'Legendas';
+  if (/^(screen_|deck_|share_)/.test(code)) return 'Materiais';
+  return 'Outros';
+}
 
 // Match the same presence timeout used in the classroom. Only operational
 // metadata leaves the database. User fields and lesson content are not selected.
@@ -82,7 +93,7 @@ export async function report({query, days=1, now=Date.now(), usage=false, key, s
   const range = [new Date(now-days*DAY).toISOString(), new Date(now).toISOString()];
   const rows = await query(lessons, range);
   const faults = (await query(incidents,range)).filter(row=>diagnosticAlert(row.code))
-    .map(row => ({Alerta: messages[row.code]?.[0] || row.code, Eventos:Number(row.total)}));
+    .map(row => ({Área:group(row.code), Alerta: messages[row.code]?.[0] || row.code, Eventos:Number(row.total)}));
   const rooms = new Map(rows.filter(r=>r.room).map(r=>[r.room,empty()]));
   let billing = 'não consultado';
   if (usage) {
@@ -134,7 +145,8 @@ function print({period,health,billing,staff,classes,faults},all) {
 
 async function main(args) {
   if (args.includes('--ajuda') || args.includes('--help')) return console.log(help);
-  if (args.some(a=>!/^--(dias=([1-9]|[12]\d|30)|consumo|estado|todos)$/.test(a))) throw Error();
+  if (args.some(a=>!/^--(dias=([1-9]|[12]\d|30)|consumo|estado|todos|painel)$/.test(a))) throw Error();
+  const limits = readLimits(process.env);
   if (!process.env.DATABASE_URL) throw Error();
   const {neon} = await import('@neondatabase/serverless');
   const client = neon(process.env.DATABASE_URL);
@@ -143,11 +155,15 @@ async function main(args) {
     days:Number(args.find(a=>a.startsWith('--dias='))?.slice(7) || 1),
     usage:args.includes('--consumo'), key:process.env.SONIOX_API_KEY, status:args.includes('--estado')
   });
-  print(data,args.includes('--todos'));
+  if (args.includes('--painel')) {
+    const file = await saveDashboard(renderDashboard(data,{limits}));
+    console.log('Painel privado gerado. Abra o arquivo no navegador deste computador.');
+    console.log(pathToFileURL(file).href);
+  } else print(data,args.includes('--todos'));
 }
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).catch(()=>{
-    console.error('Não foi possível montar o painel. Confira o acesso de leitura DATABASE_URL e os parâmetros.\n'+help);
+    console.error('Não foi possível montar o painel. Confira o acesso ao banco, a pasta privada e os parâmetros.\n'+help);
     process.exitCode=1;
   });
 }

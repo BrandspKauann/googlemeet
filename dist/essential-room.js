@@ -11,6 +11,8 @@
   const narrow = matchMedia('(max-width:800px)');
   const short = matchMedia('(max-height:500px)');
   const paths = {
+    present:'<rect x="2" y="4" width="20" height="14" rx="3"/><path d="M9 21h6M12 16V8m-3 3 3-3 3 3"/>',
+    help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3 2.45l-.5 2M12 16h.01"/>',
     testMic:'<path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/>',
     report:'<path d="M5 21V4q3-2 7 0t7 0v10q-3 2-7 0t-7 0"/>',
     reconnect:'<path d="M3 11a9 9 0 0 1 15.4-5L21 9m0-6v6h-6m6 4a9 9 0 0 1-15.4 5L3 15m0 6v-6h6"/>',
@@ -163,17 +165,26 @@
   reconnectStatus.id='reconnectStatus';
   reconnectStatus.setAttribute('role','status');
   reconnect.setAttribute('aria-describedby',reconnectStatus.id);
-  const diagnostics=document.createElement('details');
-  diagnostics.className='room-diagnostics';
-  diagnostics.innerHTML='<summary>Tradução e privacidade</summary>';
+  const materials=button('settingsMaterials','present','Materiais',true);
+  const present=button('settingsPresent','present','Compartilhar tela',true);
+  const guides=button('settingsHelp','help','Central de suporte',true);
+  const goTo=control=>{if(control&&!control.disabled&&!control.hidden){closePanel.click();control.click();}};
+  materials.onclick=()=>goTo(get('activitiesButton'));
+  present.onclick=()=>goTo(get('share'));
+  guides.onclick=()=>goTo(get('supportButton'));
   const top=panel.querySelector('.asidehead');
   top.querySelector('h2').textContent='Configurações';
   top.querySelector('.icon').innerHTML=icon('gear');
-  const devices=settingsGroup('settingsDevicesTitle','Câmera e áudio',get('meetingDevices'),cameraFilters,get('cameraPicker'));
-  const captions=settingsGroup('settingsCaptionsTitle','Legendas e tradução',get('lessonVoiceToggle'),get('download'));
-  const connection=settingsGroup('settingsConnectionTitle','Conexão e ajuda',reconnect,testMic,reportAudio,reconnectStatus);
-  top.after(devices,captions,connection,diagnostics);
-  diagnostics.append(panel.querySelector('.livebox'));
+  const devices=settingsGroup('settingsDevicesTitle','Áudio e câmera',get('meetingDevices'),testMic,get('cameraPicker'));
+  const appearance=settingsGroup('settingsAppearanceTitle','Aparência e filtros',cameraFilters);
+  const captions=settingsGroup('settingsCaptionsTitle','Idiomas e tradução',get('lessonVoiceToggle'),get('download'));
+  const presentation=settingsGroup('settingsPresentTitle','Apresentação',materials,present);
+  const privacy=settingsGroup('settingsPrivacyTitle','Privacidade',panel.querySelector('.translation-privacy'));
+  const connection=settingsGroup('settingsConnectionTitle','Suporte',guides,reconnect,reportAudio,reconnectStatus);
+  top.after(devices,appearance,captions,presentation,privacy,connection);
+  const live=panel.querySelector('.livebox');
+  live.classList.add('room-diagnostics');
+  captions.append(live);
   connection.append(get('mediaStatus'));
   const oldLabel=panel.querySelector('label[for=message]');
   if(oldLabel)oldLabel.hidden=true;
@@ -226,7 +237,13 @@
   const retry=room.querySelector('#retryCaptions');
   const retryBar=document.createElement('div');
   retryBar.className='essential-retry';
-  retryBar.append(get('quickTranslate'),retry);
+  retry.textContent='Tentar novamente';
+  const retryLabel=document.createElement('span');
+  retryLabel.setAttribute('role','status');
+  retryLabel.textContent='Legendas interrompidas. O áudio da chamada continua.';
+  const retryHelp=button('captionSupport','help','Suporte',true);
+  retryHelp.hidden=true;retryHelp.onclick=()=>window.roomSupport?.translationHelp();
+  retryBar.append(retryLabel,get('quickTranslate'),retry,retryHelp);
   room.append(retryBar);
   function isCompact(){return narrow.matches||short.matches}
   function setChat(open){
@@ -348,7 +365,15 @@
       const me=state.you;
       const teacher=me.role==='teacher';
       const accepted=me.status==='accepted'&&!state.ended&&!state.ending;
-      devices.hidden=connection.hidden=!accepted;
+      devices.hidden=presentation.hidden=privacy.hidden=connection.hidden=!accepted;
+      appearance.hidden=!accepted||fx.hidden;
+      guides.hidden=retryHelp.hidden=materials.hidden=!accepted||!teacher;
+      present.disabled=get('share').disabled;
+      const shareLabel=state.you.media?.screen?'Parar apresentação':'Compartilhar tela';
+      if(present.dataset.label!==shareLabel){
+        present.dataset.label=shareLabel;present.querySelector('span').textContent=shareLabel;
+        present.title=shareLabel;present.setAttribute('aria-label',shareLabel);
+      }
       captions.hidden=!accepted||(!teacher&&state.lesson?.captionsAudience==='teacher');
       window.roomSupport?.sync(teacher&&accepted);
       reconnect.hidden=!accepted;
