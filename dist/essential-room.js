@@ -90,6 +90,7 @@
       }
     }
     review.hidden=!count||requests.open;
+    window.roomSupport?.waiting(count);
   }
   defer.onclick=()=>requests.close();
   requests.addEventListener('close',updateRequests);
@@ -341,6 +342,7 @@
       const me=state.you;
       const teacher=me.role==='teacher';
       const accepted=me.status==='accepted'&&!state.ended&&!state.ending;
+      window.roomSupport?.sync(teacher&&accepted);
       reconnect.hidden=!accepted;
       testMic.hidden=!accepted;
       reportAudio.hidden=!accepted||!state.incremental;
@@ -368,6 +370,7 @@
       get('camera').disabled=!accepted||!!cameraOperation;
     },
     close(){
+      window.roomSupport?.sync(false);
       syncRequests([]);
       if(focusedTile)focusTile(null);
       panel.hidden=true;meeting.classList.remove('panel-open');invite.open=false;

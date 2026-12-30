@@ -1,0 +1,224 @@
+/* Keep the invitation popover anchored inside the room after adding support. */
+#meeting .roomhead .room-actions #supportButton{
+  gap:7px;padding-inline:16px;color:#fff;background:var(--accent);
+  box-shadow:0 3px 9px #533ad527,inset 0 1px 0 #ffffff30;white-space:nowrap
+}
+#meeting #supportButton svg{width:20px;height:20px;flex:none}
+#meeting .roomhead .room-actions #supportButton:hover{background:#513bda}
+@media(max-width:700px){
+  #meeting .roomhead .room-actions #supportButton{padding-inline:11px;gap:5px}
+  #meeting .roomhead:has(#supportButton:not([hidden])) .invite-details .invite{
+    right:auto;left:50%;transform:translateX(-50%);position:fixed;top:calc(max(6px,env(safe-area-inset-top)) + 55px)
+  }
+}
+@media(max-width:370px){
+  #meeting .roomhead .room-actions #supportButton{width:36px;padding:0}
+  #meeting #supportButton span{display:none}
+}
+@media(max-width:420px){
+  #meeting .roomhead:has(#supportButton:not([hidden])) .room-actions{gap:4px}
+  #meeting .roomhead:has(#reviewRequests:not([hidden])) .room-actions #supportButton{width:36px;padding:0}
+  #meeting .roomhead:has(#reviewRequests:not([hidden])) #supportButton span{display:none}
+}
+@media(max-width:360px){
+  #meeting .roomhead:has(#supportButton:not([hidden])):has(#reviewRequests:not([hidden])) .room-title{display:none}
+  #meeting .roomhead .room-actions:has(#supportButton:not([hidden])){gap:3px}
+}
+
+#supportCenter{
+  --sc-edge:26px;--sc-purple:#5138cb;--sc-muted:#64617a;--sc-border:#e6e5f1;
+  --sc-gap-x:max(16px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --sc-gap-y:max(16px,env(safe-area-inset-top),env(safe-area-inset-bottom));
+  position:fixed;inset:0;margin:auto;padding:0;border:0;overflow:hidden;
+  width:min(912px,100vw - 2 * var(--sc-gap-x));height:min(698px,100dvh - 2 * var(--sc-gap-y));
+  max-width:none;max-height:none;border-radius:28px;color-scheme:light;
+  font:15px/1.5 Onest,"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+  color:#1b1936;background:#fff;box-shadow:0 24px 96px #1610383b,0 6px 22px #241d511a;
+}
+#supportCenter::backdrop{background:#14103070;backdrop-filter:blur(5px)}
+#supportCenter .sc-shell{
+  display:grid;grid-template-rows:auto auto auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);
+  height:100%;background:radial-gradient(ellipse 74% 240px at 85% -45px,#eeeaff,transparent),white
+}
+#supportCenter :is(h2,h3,p,ol){margin:0}
+#supportCenter :is(h2,h3){font:620 22px/1.25 Outfit,"Microsoft YaHei","PingFang SC",sans-serif;letter-spacing:-.02em}
+#supportCenter h2{font-size:27px}
+#supportCenter svg{display:block;width:19px;height:19px;flex:none}
+#supportCenter button{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;margin:0;
+  border:0;background:transparent;color:inherit;padding:0;font-weight:600;
+  font-family:inherit;font-size:14px;line-height:1.35;box-shadow:none;transform:none;overflow-wrap:anywhere
+}
+#supportCenter :is(button,summary):focus-visible{outline:3px solid #6953ee;outline-offset:2px}
+#supportCenter .sc-head,#supportCenter .sc-heading,#supportCenter .sc-section{
+  display:flex;align-items:center;justify-content:space-between;gap:14px
+}
+#supportCenter .sc-head{padding:22px var(--sc-edge) 18px}
+#supportCenter .sc-logo{
+  display:grid;place-items:center;width:50px;height:50px;flex:none;border-radius:17px;
+  background:linear-gradient(145deg,#816dff,#5435dc);color:white;
+  box-shadow:inset 0 1px 1px #ffffff47,0 5px 14px #5435dc26
+}
+#supportCenter .sc-logo svg{width:27px;height:27px}
+#supportCenter .sc-heading p,#supportCenter .sc-description{font-size:14px;color:var(--sc-muted);margin-top:3px}
+#supportCenter .sc-heading:has(.sc-waiting:not([hidden])) p{display:none}
+#supportCenter .sc-waiting:not([hidden]){
+  padding:4px 10px;min-height:30px;border-radius:18px;margin-top:3px;
+  background:#edeaff;color:#4931bd;font-size:13px;text-align:left
+}
+#supportCenter .sc-waiting:hover{text-decoration:underline}
+#supportCenter :is(.sc-close,.sc-clear){flex:none;width:40px;border-radius:50%;color:#56536d}
+#supportCenter .sc-close{background:#ffffffd9;border:1px solid var(--sc-border)}
+#supportCenter .sc-search{
+  display:flex;align-items:center;gap:10px;margin:0 var(--sc-edge);padding:0 5px 0 15px;
+  border:1px solid #d9d6eb;border-radius:15px;background:#fff;color:var(--sc-muted);
+  box-shadow:0 2px 5px #2a215709
+}
+#supportCenter .sc-search:focus-within{border-color:#7059eb;box-shadow:0 0 0 3px #6746f21c;color:var(--sc-purple)}
+#supportCenter .sc-search input{
+  appearance:none;min-width:0;flex:1;min-height:46px;padding:0 6px 0 0;margin:0;border:0;
+  background:transparent;outline:none;box-shadow:none;font:inherit;font-size:16px;color:#1b1936
+}
+#supportCenter .sc-search input::placeholder{color:#706c87;opacity:1}
+#supportCenter .sc-search input::-webkit-search-cancel-button{display:none}
+#supportCenter .sc-tabs{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;
+  margin:14px var(--sc-edge) 18px;border-radius:16px;background:#f2f1fa
+}
+#supportCenter .sc-tabs button{padding:7px 10px;color:#5c5972;text-wrap:balance}
+#supportCenter .sc-tabs button[aria-pressed=true]{
+  color:var(--sc-purple);background:white;box-shadow:0 2px 6px #30255b13,0 0 0 1px #32226d08
+}
+#supportCenter .sc-main{
+  display:grid;grid-template-columns:252px minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  min-height:0;background:#fff;border-top:1px solid var(--sc-border)
+}
+#supportCenter .sc-main.sc-no-results{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#supportCenter .sc-content:focus-visible{outline:2px solid #6d54d4;outline-offset:-3px}
+#supportCenter :is(.sc-categories,.sc-content){
+  min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:#cac6df transparent;scroll-padding:12px
+}
+#supportCenter .sc-categories{
+  display:flex;flex-direction:column;gap:4px;padding:16px 12px;
+  border-right:1px solid var(--sc-border);background:#fafafe
+}
+#supportCenter .sc-categories button{
+  flex:none;justify-content:flex-start;gap:10px;min-height:44px;padding:8px 12px;
+  color:#49465f;text-align:left;font-weight:530
+}
+#supportCenter .sc-categories svg{color:#77718f}
+#supportCenter .sc-categories small,#supportCenter .sc-count{
+  flex:none;margin-left:auto;min-width:24px;text-align:center;font-size:12px;line-height:1.5;
+  font-variant-numeric:tabular-nums;font-weight:600;border-radius:20px;color:var(--sc-muted);padding:2px 6px
+}
+#supportCenter .sc-categories button[aria-pressed=true]{color:#4931bd;background:#ebe7ff;font-weight:650}
+#supportCenter .sc-categories button[aria-pressed=true] svg{color:inherit}
+#supportCenter .sc-categories button[aria-pressed=true] small{background:white;color:inherit}
+#supportCenter .sc-content{padding:22px var(--sc-edge) 28px;overflow-wrap:anywhere}
+#supportCenter .sc-section{justify-content:flex-start;gap:10px;flex-wrap:wrap}
+#supportCenter .sc-count{background:#f1eeff;color:var(--sc-purple);margin:0;padding:3px 9px}
+#supportCenter .sc-description{margin-bottom:17px}
+#supportCenter .sc-article{margin-top:9px;border:1px solid var(--sc-border);border-radius:15px}
+#supportCenter .sc-article summary{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;
+  min-height:53px;font-weight:560;line-height:1.45;list-style:none;cursor:pointer;border-radius:14px
+}
+#supportCenter summary::-webkit-details-marker{display:none}
+#supportCenter summary svg{color:var(--sc-muted)}
+#supportCenter .sc-article[open]{border-color:#ccc4fa;box-shadow:0 3px 12px #251a6909}
+#supportCenter .sc-article[open] summary{color:var(--sc-purple)}
+#supportCenter .sc-article[open] summary svg{transform:rotate(180deg);color:inherit}
+#supportCenter .sc-body{padding:4px 16px 16px;color:#44415b;line-height:1.6}
+#supportCenter .sc-body strong{font-weight:650;color:#282343}
+#supportCenter .sc-body ol{padding-left:1.4em}
+#supportCenter .sc-body li{padding-left:4px}
+#supportCenter .sc-body li::marker{font-weight:650;color:var(--sc-purple)}
+#supportCenter .sc-body li+li{margin-top:8px}
+#supportCenter .sc-tip{margin-top:13px;padding:11px 14px;background:#f5f3ff;color:#494169;border-radius:12px;font-size:14px}
+#supportCenter .sc-action{margin-top:14px;color:white;background:#604af2;padding:10px 16px;border-radius:22px}
+#supportCenter .sc-empty{
+  min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;gap:7px;padding:18px 0
+}
+#supportCenter .sc-empty>svg{width:46px;height:46px;padding:10px;border-radius:15px;background:#f1eeff;color:var(--sc-purple);margin-bottom:5px}
+#supportCenter .sc-empty p{max-width:36ch;color:var(--sc-muted)}
+@media(hover:hover){
+  #supportCenter :is(.sc-close,.sc-clear,button[aria-pressed=false]):hover,
+  #supportCenter .sc-article:not([open]) summary:hover{background:#f1effc;color:var(--sc-purple)}
+  #supportCenter .sc-action:hover{background:#4d36cf}
+}
+@media(prefers-reduced-motion:no-preference){
+  #supportCenter[open]{animation:sc-enter .18s ease-out}
+  #supportCenter summary svg{transition:transform .16s ease-out}
+}
+@keyframes sc-enter{from{opacity:0;transform:translateY(6px) scale(.99)}}
+@media(max-width:740px){
+  #supportCenter{
+    --sc-edge:16px;--sc-gap-x:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));
+    --sc-gap-y:max(8px,env(safe-area-inset-top),env(safe-area-inset-bottom));border-radius:22px
+  }
+  #supportCenter .sc-head{padding-block:16px 13px}
+  #supportCenter .sc-heading{gap:10px}
+  #supportCenter .sc-logo{width:40px;height:40px;border-radius:13px}
+  #supportCenter .sc-logo svg{width:23px;height:23px}
+  #supportCenter h2{font-size:22px}
+  #supportCenter h3{font-size:20px}
+  #supportCenter .sc-heading p{font-size:13px;line-height:1.35}
+  #supportCenter .sc-tabs{margin-block:12px}
+  #supportCenter .sc-tabs button{font-size:13px;padding:5px;gap:6px}
+  #supportCenter .sc-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  #supportCenter .sc-categories{
+    flex-direction:row;gap:7px;padding:10px var(--sc-edge);
+    border-right:none;border-bottom:1px solid var(--sc-border)
+  }
+  #supportCenter .sc-categories button{
+    padding:7px 12px;min-height:38px;border-radius:24px;white-space:nowrap;gap:7px;
+    background:white;border:1px solid var(--sc-border);font-size:13px
+  }
+  #supportCenter .sc-categories button[aria-pressed=true]{border-color:#cfc5ff}
+  #supportCenter .sc-categories small{min-width:20px;padding:1px 4px}
+  #supportCenter .sc-content{padding-block:16px 22px}
+  #supportCenter .sc-article summary{padding:12px;gap:10px}
+  #supportCenter .sc-body{padding:0 12px 14px}
+}
+@media(max-width:440px){
+  #supportCenter .sc-tabs svg{display:none}
+  #supportCenter .sc-heading p{display:none}
+}
+@media(max-width:370px){
+  #supportCenter{--sc-edge:12px}
+  #supportCenter .sc-logo{display:none}
+  #supportCenter .sc-tabs button{font-size:12px}
+}
+@media(max-height:530px){
+  #supportCenter{--sc-edge:14px;--sc-gap-y:max(6px,env(safe-area-inset-top),env(safe-area-inset-bottom));border-radius:18px}
+  #supportCenter .sc-head{padding-block:7px}
+  #supportCenter .sc-heading p,#supportCenter .sc-logo{display:none}
+  #supportCenter h2{font-size:20px}
+  #supportCenter .sc-search input{min-height:40px}
+  #supportCenter .sc-tabs{margin-block:7px}
+  #supportCenter .sc-categories{padding-block:7px}
+  #supportCenter .sc-content{padding-block:12px}
+}
+@media(max-height:530px) and (min-width:565px){
+  #supportCenter .sc-shell{grid-template-rows:auto auto minmax(0,1fr);grid-template-columns:auto minmax(0,1fr) auto}
+  #supportCenter .sc-head{display:contents}
+  #supportCenter .sc-heading{padding:0 12px 0 var(--sc-edge);margin-top:9px}
+  #supportCenter .sc-close{grid-column:3;grid-row:1;margin:9px var(--sc-edge) 0 12px}
+  #supportCenter .sc-search{grid-area:1 / 2;margin:9px 0 0}
+  #supportCenter .sc-tabs,#supportCenter .sc-main{grid-column:1/-1}
+}
+@media(max-height:345px){
+  #supportCenter{overflow:auto}
+  #supportCenter .sc-shell{height:auto;display:block}
+  #supportCenter .sc-head{display:flex}
+  #supportCenter .sc-heading,#supportCenter .sc-close{margin:0;padding:0}
+  #supportCenter .sc-search{margin:0 var(--sc-edge)}
+  #supportCenter .sc-main{display:block}
+  #supportCenter .sc-categories{flex-direction:row;overflow-x:auto;border-right:0}
+}
+@media(forced-colors:active){
+  #supportCenter button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}
+  #supportCenter .sc-search:focus-within{outline:2px solid Highlight}
+}

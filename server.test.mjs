@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {createApp} from './server.mjs';
 import http from 'node:http';
+import vm from 'node:vm';
 const inviteCode = process.env.TEACHER_INVITE_CODE = '01235813';
 
 test('accounts, approval, private signaling, transcript deduplication and final export survive restart',async()=>{
@@ -74,10 +75,46 @@ test('local server serves the styles and scripts referenced by the meeting shell
  const assets=Array.from(html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g),m=>new URL(m[1],base))
   .filter(url=>url.origin===new URL(base).origin);
  assert.ok(assets.some(url=>url.pathname==='/essential-room.js'));
+ for(const file of ['support-center.js','support-center.css'])assert.ok(assets.some(url=>url.pathname==='/'+file),file);
+ for(const file of ['support-features.js','support-troubleshooting.js'])assets.push(new URL(file,base));
  for(const url of assets){
   const response=await fetch(url);
   assert.equal(response.status,200,url.pathname);
   assert.match(response.headers.get('content-type'),url.pathname.endsWith('.css')?/text\/css/:/javascript/,url.pathname);
   assert.ok((await response.arrayBuffer()).byteLength>0,url.pathname);
+ }
+});
+
+test('classroom support has bilingual guides and only links to supported room controls',()=>{
+ const window={};
+ const read=name=>fs.readFileSync(new URL('./dist/support-'+name+'.js',import.meta.url),'utf8');
+ new vm.Script(read('center'));
+ for(const name of ['features','troubleshooting'])vm.runInNewContext(read(name),{window});
+ const pair=value=>{
+  assert.equal(value.length,2);
+  assert.match(value[0],/[a-z]/i);
+  assert.match(value[1],/\p{Script=Han}/u);
+  for(const line of value){
+   assert.equal(line.split('**').length%2,1,line);
+   assert.doesNotMatch(line,/https?:\/\//);
+  }
+ };
+ for(const [groups,topics] of [
+  [window.supportFeatures,['start','mic','camera','share','file','draw','translation','exercise']],
+  [window.supportTroubleshooting,['mic','audio','camera','screen','share','file','translation','network']]
+ ]){
+  assert.deepEqual(new Set(Array.from(groups,g=>g.id)),new Set(topics));
+  const titles=new Set();
+  for(const group of groups){
+   pair(group.title);pair(group.description);
+   assert.ok(group.articles.length>=3);
+   for(const a of group.articles){
+    pair(a.title);
+    for(const title of a.title){assert.ok(!titles.has(title),title);titles.add(title);}
+    assert.ok(a.steps.length>=2);a.steps.forEach(pair);
+    if(a.tip)pair(a.tip);
+    if(a.action)assert.ok(['invite','devices','settings','materials','chat','filters'].includes(a.action),a.action);
+   }
+  }
  }
 });
