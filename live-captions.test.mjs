@@ -3,6 +3,33 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
 const tick=()=>new Promise(r=>setImmediate(r));
+test('confirmed pairs can travel without a database round trip and reject mismatched speakers',()=>{
+ const window={},rows=[],wire=[];
+ vm.runInNewContext(fs.readFileSync('dist/live-captions.js','utf8'),{window,setTimeout,clearTimeout});
+ const student={id:'s',language:'en'},teacher={id:'t',language:'zh'};
+ const opts={target:s=>s==='en'?'zh':'en',send:p=>wire.push(p),commit:(m,p)=>rows.push([m.id,p.text,p.translated])};
+ const speaker=window.liveCaptionFactory.create({...opts,self:()=>student});
+ const listener=window.liveCaptionFactory.create({...opts,self:()=>teacher});
+ const turn={liveTurnId:'abc',clientId:'feefeb12-9692-4fe3-a40d-7d46103c4084',text:'Hello',translations:{zh:'你好'},capturedAt:new Date().toISOString()};
+ speaker.complete(turn,2);
+ listener.receive(teacher,wire[0]);listener.receive(student,{...wire[0],clientId:'bad'});
+ listener.receive(student,wire[0]);listener.confirmed('s','abc');listener.receive(student,wire[0]);
+ assert.deepEqual(rows,[['s','Hello','你好']]);
+ speaker.close();listener.close();
+});
+test('a pending final can recover its exact earlier pair after a later turn, until retracted',()=>{
+ const {manager,student}=setup();
+ const p={kind:'draft',turnId:'a',revision:1,language:'pt',target:'zh',text:'Maçã',translated:'苹果'};
+ manager.receive(student,p);
+ manager.receive(student,{...p,revision:2,turnId:'b',text:'Café',translated:'咖啡'});
+ assert.equal(manager.exactPreview(student.id,'a','pt','Maçã'),'苹果');
+ assert.equal(manager.exactPreview(student.id,'a','pt','Café'),undefined);
+ manager.receive(student,{...p,revision:3,kind:'retract',text:''});
+ assert.equal(manager.exactPreview(student.id,'a','pt','Maçã'),undefined);
+ manager.resetPeer(student.id);
+ assert.equal(manager.exactPreview(student.id,'b','pt','Café'),undefined);
+ manager.close();
+});
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 function setup(){
  const window={},sent=[],shown=[],restored=[],requests=[],timers=new Map();let clock=0;
@@ -24,7 +51,7 @@ test('sealing a turn drops its pending preview, shares final result and reuses a
 });
 test('received final translation resolves a peer wait without another model request',async()=>{
  const s=setup(),packet={kind:'final-wait',turnId:'student:1',revision:2,language:'pt',target:'zh',text:'Bom dia'};
- s.manager.receive(s.student,packet);let calls=0;const result=s.manager.cachedTranslate('pt','zh','Bom dia',()=>{calls++;return 'wrong'});
+ s.manager.receive(s.student,packet);let calls=0;const result=s.manager.cachedTranslate('pt','zh','Bom dia',()=>{calls++;return 'wrong'},s.student.id);
  s.manager.receive(s.student,{...packet,kind:'final-translation',translated:'早上好'});
  assert.equal(await result,'早上好');assert.equal(calls,0);assert.equal(s.restored.at(-1)[1],'student:1');assert.equal(s.timers.size,0);s.manager.close();
 });
@@ -32,13 +59,13 @@ test('expired peer wait falls back, malformed packets are ignored and confirmed 
  const s=setup(),p={kind:'draft',turnId:'a',revision:1,language:'pt',target:'zh',text:'Oi'};
  for(const wrong of [{...p,language:'zh'},{...p,target:'pt'},{...p,text:{html:'x'}},{...p,revision:NaN},{...p,translated:'a'.repeat(3501)}])s.manager.receive(s.student,wrong);
  assert.equal(s.shown.length,0);s.manager.receive(s.student,p);s.manager.receive(s.student,{...p,turnId:'b',revision:3,text:'Novo'});s.manager.confirmed(s.student.id,'a');s.manager.receive(s.student,{...p,revision:2});assert.equal(s.shown.at(-1).text,'Novo');
- s.manager.receive(s.student,{...p,kind:'final-wait',turnId:'c',text:'Tarde',revision:4});let calls=0;const result=s.manager.cachedTranslate('pt','zh','Tarde',()=>{calls++;return '下午'});
+ s.manager.receive(s.student,{...p,kind:'final-wait',turnId:'c',text:'Tarde',revision:4});let calls=0;const result=s.manager.cachedTranslate('pt','zh','Tarde',()=>{calls++;return '下午'},s.student.id);
  [...s.timers.values()].at(-1)();assert.equal(await result,'下午');assert.equal(calls,1);s.manager.close();assert.equal(s.timers.size,0);
 });
-test('confirmed source cannot resurrect through a late translated draft; local work is serial and deduplicated',async()=>{
+test('confirmed source cannot resurrect through a late translated draft; independent translations run concurrently and duplicates coalesce',async()=>{
  const s=setup(),a=deferred();let calls=0;
  const first=s.manager.cachedTranslate('zh','pt','a',()=>{calls++;return a.promise});const repeated=s.manager.cachedTranslate('zh','pt','a',()=>{throw Error('duplicate')});const second=s.manager.cachedTranslate('pt','zh','b',()=>{calls++;return '乙'});
- await tick();assert.equal(calls,1);a.resolve('A');assert.equal(await first,'A');assert.equal(await repeated,'A');assert.equal(await second,'乙');assert.equal(calls,2);
+ await tick();assert.equal(calls,2);a.resolve('A');assert.equal(await first,'A');assert.equal(await repeated,'A');assert.equal(await second,'乙');assert.equal(calls,2);
  s.manager.confirmed(s.student.id,'old');s.manager.receive(s.student,{kind:'draft',turnId:'old',revision:5,language:'pt',target:'zh',text:'Oi',translated:'你好'});assert.equal(s.shown.length,0);s.manager.close();
 });
 

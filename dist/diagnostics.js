@@ -24,10 +24,11 @@
   if(!room)return;
   const at=Date.now();
   if(device&&/^(mic_|rtc_|audio|no_audio|send_|receive_|playback_|loss_|stats_)/.test(code))fields={mic:device,...fields};
-  const same=!/^(mic_|rtc_|audio|send_|receive_|playback_|loss_|network_|join|leave)/.test(code)&&queue.find(e=>e.code===code&&at-e.at<15000&&!fields.seq&&e.peer===fields.peer&&e.source===fields.source&&e.target===fields.target);
+  const same=!/^(mic_|rtc_|audio|send_|receive_|playback_|loss_|network_|join|leave)/.test(code)&&queue.find(e=>e.code===code&&at-e.at<15000&&!fields.seq&&fields.elapsedMs===undefined&&!code.startsWith('asr_video_')&&code!=='asr_stop'&&code!=='asr_ready'&&e.peer===fields.peer&&e.source===fields.source&&e.target===fields.target);
   if(same){same.count=(same.count||1)+1;return;}
   if(queue.length>=240)queue.shift();
   queue.push({at,code,...fields});
+  if(queue.length>=48)soon();
  }
  function sample(){
   if(!mic)return;

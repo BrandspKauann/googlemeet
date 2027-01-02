@@ -24,6 +24,29 @@ function record(text='你好。“汽车”这个词有几个字？'){
   return {data:{id:'1',language:'zh',role:'teacher',name:'Teacher',text,kind:'speech'},node:{textContent:''},translations:{}};
 }
 
+test('slow retry from one student never holds ready pairs or another student',async()=>{
+ const {context:c}=setup();
+ c.setTimeout=setTimeout;c.state.you={id:'local',role:'teacher'};
+ const calls=[];
+ c.api=async(_,{text})=>{
+  calls.push(text);
+  if(text==='甲'&&calls.length===1)throw Error('timeout');
+  return {text:text==='乙'?'Segundo':'Primeiro'};
+ };
+ const records=['甲','乙','丙'].map((word,i)=>{
+  const r=record(word);Object.assign(r.data,{id:String(i),memberId:i===1?'student2':'student1',role:'student'});
+  c.records.set(r.data.id,r);return r;
+ });
+ records[2].translations.pt='Terceiro';
+ const delayed=c.queueTranslation(records[0]);
+ await Promise.all([c.queueTranslation(records[1]),c.queueTranslation(records[2])]);
+ assert.equal(records[1].translations.pt,'Segundo');
+ assert.equal(records[2].node.textContent,'Terceiro');
+ assert.equal(records[0].translations.pt,undefined);
+ await delayed;
+ assert.equal(records[0].translations.pt,'Primeiro');
+ assert.deepEqual(calls,['甲','乙','甲']);
+});
 test('remote translation starts without browser Translator or preparation',async()=>{
   const s=setup();s.context.configureTranslationUI();
   assert.equal(s.element('prepareTranslate').hidden,true);
@@ -117,6 +140,20 @@ test('private captions keep the typed chat available without rendering speech to
  assert.equal(captions.at(-1)[1],speech.translations.pt);
 });
 
+test('a failing data channel does not prevent delivery to the next participant',async()=>{
+ const {context:c}=setup();
+ const sent=[];
+ c.state.you={id:'s',role:'student'};c.finished=false;
+ c.window.roomSecurity={encode:async body=>body};c.window.liveCaptionFactory={create:cfg=>cfg};
+ c.crypto={randomUUID:()=> 'turn-client'};
+ c.peers=new Map(['one','two'].map(id=>[id,{member:{id,role:'student'},captions:{readyState:'open',bufferedAmount:0,send:()=>{if(id==='one')throw Error('disconnected');sent.push(id);}}}]));
+ const start=source.indexOf('const liveCaptions=window.liveCaptionFactory');
+ const code=source.slice(start,source.indexOf('\n});',start)+4);
+ vm.runInContext('let previewSend=Promise.resolve();'+code.replace('const liveCaptions=', 'liveCaptions='),c);
+ c.liveCaptions.send({turnId:'first'});
+ await vm.runInContext('previewSend',c);
+ assert.deepEqual(sent,['two']);
+});
 test('private previews only go to the teacher, even across audience changes',async()=>{
  const {context:c}=setup();
  const sent=[];

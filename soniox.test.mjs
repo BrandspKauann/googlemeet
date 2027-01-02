@@ -242,3 +242,124 @@ test('one failed write cannot block later bilingual results',async()=>{
  for(const [a,b] of [['早上好','Bom dia'],['晚安','Boa noite']])s.sockets[0].message({tokens:[token(a),token(b,true,'translation'),token('<end>')]});
  await tick();assert.equal(n,2);s.api.abort();
 });
+
+
+test('finals reach the application in order without a network head-of-line block',async()=>{
+ const s=harness(true);let release;
+ const wait=new Promise(resolve=>release=resolve);
+ const arrivals=[];
+ s.config.text=t=>{arrivals.push(t);if(t==='First')return wait;};
+ await s.api.start({},s.config);
+ const ws=s.sockets[0];
+ for(const word of ['First','Second','Third'])ws.message({tokens:[token(word),token('Traduzido',true,'translation'),token('<end>')]});
+ assert.deepEqual(arrivals,['First','Second','Third']);
+ const drained=s.api.stop();ws.message({finished:true});release();await drained;
+});
+test('detached stop drains pre-mute results without interrupting the next microphone session',async()=>{
+ const s=harness(true);
+ await s.api.start({},s.config);
+ const old=s.sockets[0],done=s.api.stop({detach:true});
+ assert.equal(s.nodes[0].port.onmessage,null);
+ s.api.abort({keepPrepared:true});
+ await s.api.start({},s.config);
+ const fresh=s.sockets[1];
+ fresh.message({tokens:[token('Next'),token('Novo',true,'translation'),token('<end>')]});
+ old.message({tokens:[token('Before'),token('Antes',true,'translation')],finished:true});
+ await done;
+ assert.deepEqual(s.texts.map(t=>[t.t,t.m.turn]),[['Next','2.1'],['Before','1.1']]);
+ assert.equal(fresh.readyState,1);assert.equal(s.intervals.size,1);
+ s.api.abort();assert.equal(s.intervals.size,0);
+});
+test('privacy abort cancels detached drains and discards late tokens',async()=>{
+ const s=harness(true);await s.api.start({},s.config);
+ const old=s.sockets[0],done=s.api.stop({detach:true});
+ s.api.abort();
+ old.message({tokens:[token('Old'),token('Antes',true,'translation')],finished:true});
+ await assert.rejects(done);
+ assert.equal(s.texts.length,0);assert.equal(old.readyState,3);assert.equal(s.intervals.size,0);
+});
+for(const [language_a,language_b] of [['zh','en'],['en','zh']])test('progressive punctuation, pauses and missing translation delimit '+language_a+' ⇄ '+language_b,async()=>{
+ const s=harness(true);
+ const a=s.api.accumulator((t,m)=>s.texts.push({t,...m}),p=>s.previews.push(p),true,null,{type:'two_way',language_a,language_b});
+ const en=(text,translation=false)=>({...token(text,true,translation?'translation':'original'),language:'en',source_language:'zh'});
+ const zh=(text,translation=false)=>({...token(text,true,translation?'translation':'original'),language:'zh',source_language:'en'});
+ a.push({tokens:[en('Today.'),zh('今天。',true)]});
+ a.push({tokens:[zh('你好吗？'),en('How are you?',true)]});
+ assert.deepEqual(s.texts.map(t=>[t.language,t.target,t.t,t.translation]),[['en','zh','Today.','今天。'],['zh','en','你好吗？','How are you?']]);
+ a.push({tokens:[en('Wait')]});
+ assert.equal(a.needsFinalize(1500),false);
+ assert.equal(a.needsFinalize(1610),true);assert.equal(a.needsFinalize(3000),false);
+ a.push({tokens:[zh('等待',true),token('<fin>')]});
+ await s.advance(5000);
+ a.push({tokens:[zh('你好'),en('Hello',true)]});
+ assert.equal(a.needsFinalize(5450,300),false);assert.equal(a.needsFinalize(5450,390),true);
+ a.push({tokens:[token('<fin>')]});
+ assert.equal(s.texts[3].t,'你好');
+});
+test('one request at six seconds and a stable-source fallback at ten, without translating the next utterance by mistake',async()=>{
+ const s=harness(true);
+ const a=s.api.accumulator((t,m)=>s.texts.push({t,...m}),()=>{},true,null,{type:'two_way',language_a:'en',language_b:'zh'});
+ a.push({tokens:[token('First')]});
+ for(let n=1;n<=5;n++){await s.advance(1000);a.push({tokens:[token(' more')]});assert.equal(a.needsFinalize(n*1000),false);}
+ assert.equal(a.needsFinalize(6000),true);
+ assert.equal(a.needsFinalize(9000),false);
+ a.needsFinalize(10000);
+ assert.equal(s.texts.length,1);assert.equal(s.texts[0].translation,'');
+ a.push({tokens:[token('最早',true,'translation'),token('<fin>')]});
+ a.push({tokens:[token('Second'),token('第二',true,'translation'),token('<end>')]});
+ assert.equal(s.texts[1].translation,'第二');assert.ok(s.notes.includes('asr_late_translation'));
+});
+test('long finalized bursts split around readable breaks and preserve every word and unique ID',()=>{
+ const s=harness(),a=s.api.accumulator((t,m)=>s.texts.push({t,...m}),()=>{});
+ const t=Array.from({length:72},(_,i)=>'example'+i+'.').join(' '),tr=Array.from({length:72},(_,i)=>'例子'+i+'。').join('');
+ a.push({tokens:[token(t),token(tr,true,'translation'),token('<end>')]});
+ assert.ok(s.texts.length>2);assert.ok(s.texts.every(r=>r.t.length<280&&r.translation.length<280));
+ assert.equal(s.texts.map(r=>r.t).join(' '),t);assert.equal(s.texts.map(r=>r.translation).join(''),tr);
+ assert.equal(new Set(s.texts.map(r=>r.turn)).size,s.texts.length);
+});
+test('independent streams retract provisional loops, including numbers, then recover on real speech',()=>{
+ for(const bad of ['920 920 920 920 920 920','四十五，'.repeat(8),'Tạm biệt. '.repeat(7),'Один два. '.repeat(9),'안녕하세요. '.repeat(7),'ลูกค้า'.repeat(9),'123'.repeat(12)]){
+  const s=harness(),a=s.api.accumulator((t,m)=>s.texts.push({t,...m}),d=>s.previews.push(d));
+  a.push({tokens:[token('Incomplete',false)]});
+  a.push({tokens:[token(bad,false)]});
+  assert.equal(s.previews.at(-1).text,'',bad);
+  a.push({tokens:[token(bad),token('x',true,'translation'),token('<end>')]});
+  assert.equal(s.texts.length,0,bad);
+  a.push({tokens:[token('Hello'),token('你好',true,'translation'),token('<end>')]});
+  assert.equal(s.texts[0].t,'Hello');assert.ok(s.notes.includes('asr_retracted'));
+ }
+});
+test('fast number hallucinations are removed but paced numbers and deliberate drills are retained',()=>{
+ const s=harness(),a=s.api.accumulator((t,m)=>s.texts.push({t,...m}),()=>{});
+ function say(t,end_ms){a.push({tokens:[{...token(t),start_ms:0,end_ms},token('OK',true,'translation'),token('<end>')]});}
+ say('火 火 火 火 火',450);say('si si si si si',500);
+ say('400 400 400 400',180);say('400 400 400 400',6000);
+ say('Please repeat: yes yes yes yes yes yes.',700);
+ say('My number is 111111111111.',400);
+ say('One two three four five.',150);
+ assert.deepEqual(s.texts.map(x=>x.t),['400 400 400 400','Please repeat: yes yes yes yes yes yes.','My number is 111111111111.','One two three four five.']);
+ assert.ok(s.notes.includes('asr_loop_number'));assert.ok(s.notes.includes('asr_loop_rate'));
+});
+test('translation-only loop rolls back bad provisional text and keeps the original for fallback',()=>{
+ const s=harness(),a=s.api.accumulator((t,m)=>s.texts.push({t,...m}),d=>s.previews.push(d));
+ a.push({tokens:[token('Today',false),token('Sim',false,'translation')]});
+ a.push({tokens:[token('Today'),token('Sim. '.repeat(16),true,'translation'),token('<end>')]});
+ assert.ok(s.previews.some(d=>!d.text));assert.equal(s.texts[0].t,'Today');assert.equal(s.texts[0].translation,'');
+ assert.ok(s.notes.includes('asr_loop_translation'));
+});
+test('temporal repetition triggers an isolated recognition restart, not a call interruption',async()=>{
+ const s=harness(true);
+ await s.api.start({getTracks:()=>[{stop(){assert.fail('call must keep going');}}]},s.config);
+ const ws=s.sockets[0];
+ for(let i=0;i<8;i++){
+  ws.message({tokens:[token('five'),token('cinco',true,'translation'),token('<end>')]});await s.advance(250);
+ }
+ assert.ok(s.notes.includes('asr_loop_temporal'));assert.ok(s.notes.includes('asr_loop_retry'));assert.equal(ws.readyState,3);
+ await s.advance(2000);assert.equal(s.sockets.length,2);s.api.abort();
+});
+test('time-aligned digital silence suppresses spurious speech outside Mandarin',async()=>{
+ const s=harness(true);s.config.language='fr';await s.api.start({},s.config);
+ s.nodes[0].port.onmessage({data:new Float32Array(3200)});
+ s.sockets[0].message({tokens:[{...token('Oui'),start_ms:0,end_ms:200},token('Sim',true,'translation'),token('<end>')]});
+ assert.equal(s.texts.length,0);assert.ok(s.notes.includes('asr_quiet'));s.api.abort();
+});

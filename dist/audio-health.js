@@ -34,8 +34,9 @@
   if(!last||last.local!==local||last.remote!==remote||now-last.now>15000){
    record.since={};record.summary=0;return;
   }
-  const tx=change(pair.out,last.out,'packetsSent'),rx=change(pair.input,last.input,'packetsReceived');
-  const lost=change(pair.input,last.input,'packetsLost');
+  const tx=local?change(pair.out,last.out,'packetsSent'):undefined;
+  const rx=remote?change(pair.input,last.input,'packetsReceived'):undefined;
+  const lost=remote?change(pair.input,last.input,'packetsLost'):undefined;
   const values={intervalMs:now-last.now,micEnabled:+!!local,remoteEnabled:+remote,relay:pair.relay,
    tx,rx,lost,captureSignal:local?signal(pair.source,last.source):undefined,
    receivedSignal:remote?signal(pair.input,last.input):undefined,
@@ -59,11 +60,16 @@
   flag('audio_loss','loss_cleared',remote&&lost>=5&&lost/(rx+lost)>=0.1,rx>0&&lost/(rx+lost)<0.1);
   if(!record.summary||now-record.summary>=30000){report('audio_path',values);record.summary=now;}
  }
- function monitor({peers,microphone,active,alert}){
+ function monitor({peers,microphone,active,alert,usingSfu=()=>false,receivingSfu=()=>false}){
   const memory=new WeakMap(),diag=window.classDiagnostics;
   let timer,track,lastMuted,mutedAlert=false;
-  async function inspect(p,local){
-   const pc=p.pc,remote=!!p.member.media?.microphone;
+  async function inspect(p,track){
+   // A mesh data channel can stay connected after one or both audio directions
+   // move to the SFU. Its now-idle RTP counters are not a failed microphone.
+   const id=p.member.id,pc=p.pc;
+   const outgoing=()=>usingSfu(id)?null:microphone();
+   const incoming=()=>!receivingSfu(id)&&!!p.member.media?.microphone;
+   const local=usingSfu(id)?null:track,remote=incoming();
    if(pc.connectionState!=='connected'||(!local&&!remote)){memory.delete(p);return;}
    let rec=memory.get(p);
    if(!rec){rec={};memory.set(p,rec);}
@@ -78,7 +84,7 @@
    try{
     const stats=await pc.getStats();
     if(!timer||!active()||memory.get(p)!==rec||peers.get(p.member.id)!==p||
-       pc.connectionState!=='connected'||microphone()!==local||remote!==!!p.member.media?.microphone)return;
+       pc.connectionState!=='connected'||outgoing()!==local||remote!==incoming())return;
     const data=snapshot(pc,stats);
     if(data)observe(rec,data,Date.now(),local,remote,p.audio,report);
    }catch{

@@ -1,11 +1,13 @@
 // Operator terminal only. Do not import from dist/, api/ or an HTTP handler.
 import {pathToFileURL} from 'node:url';
 import {diagnosticAlert} from '../cloud/history.mjs';
+import {cloudflareUsage} from './operacao-cloudflare.mjs';
+import {readMetrics,readRates} from './operacao-metricas.mjs';
 import {messages} from './diagnostic-messages.mjs';
 import {renderDashboard, saveDashboard, readLimits} from './operacao-html.mjs';
 
 const DAY = 86_400_000;
-const help = 'node scripts/operacao.mjs [--dias=1..30] [--consumo] [--estado] [--todos] [--painel]';
+const help = 'node scripts/operacao.mjs [--dias=1..30] [--consumo] [--cloudflare] [--estado] [--todos] [--painel]';
 const date = new Intl.DateTimeFormat('pt-BR', {timeZone:'America/Sao_Paulo', dateStyle:'short', timeStyle:'short'});
 const label = id => /^[a-f0-9]{48}$/.test(id) ? id.slice(0, 10) : '—';
 const empty = () => ({sessions:0, audioMs:0, usd:0});
@@ -88,10 +90,12 @@ async function publicStatus(request) {
   } catch {return 'API de produção indisponível';}
 }
 
-export async function report({query, days=1, now=Date.now(), usage=false, key, status=false, request=fetch}) {
+export async function report({query, days=1, now=Date.now(), usage=false, key, status=false, request=fetch, rates, channels, cloudflare}) {
   if (!Number.isInteger(days) || days<1 || days>30) throw Error(help);
   const range = [new Date(now-days*DAY).toISOString(), new Date(now).toISOString()];
   const rows = await query(lessons, range);
+  const metrics = await readMetrics(query,range,{rates,channels});
+  if(cloudflare)metrics.cloudflare=await cloudflareUsage(cloudflare,now,metrics.monthUsage.allowance,{request});
   const faults = (await query(incidents,range)).filter(row=>diagnosticAlert(row.code))
     .map(row => ({Área:group(row.code), Alerta: messages[row.code]?.[0] || row.code, Eventos:Number(row.total)}));
   const rooms = new Map(rows.filter(r=>r.room).map(r=>[r.room,empty()]));
@@ -123,11 +127,11 @@ export async function report({query, days=1, now=Date.now(), usage=false, key, s
   const staff = [...teachers.values()].map(({sessions,usd,audioMs,...info})=>({...info,...figures({sessions,usd,audioMs})}));
   return {
     period:date.format(new Date(range[0]))+' a '+date.format(new Date(range[1]))+' (São Paulo)',
-    health:status ? await publicStatus(request) : '', billing, staff, classes, faults
+    health:status ? await publicStatus(request) : '', billing, staff, classes, faults, metrics
   };
 }
 
-function print({period,health,billing,staff,classes,faults},all) {
+function print({period,health,billing,staff,classes,faults,metrics},all) {
   const sum = key => staff.reduce((n,row)=>n+row[key],0);
   console.log('\nAULA GLOBAL  ·  Operação\n'+period);
   console.log('Banco consultado · '+staff.length+' docentes cadastrados · '+staff.filter(row=>row.Ativas).length+' docentes online');
@@ -135,7 +139,17 @@ function print({period,health,billing,staff,classes,faults},all) {
   if (health) console.log(health);
   console.log('Consumo '+billing+' · somente sessões finalizadas e vinculadas às salas do período.');
   if (billing==='parcial') console.log('Atenção! Valores incompletos. Não use para cobrança.');
-  for (const [heading,items] of [['Docentes',staff],['Salas',classes],['Alertas recebidos',faults]]) {
+  console.log('Pico estimado de canais de voz e vídeo',metrics.streams);
+  console.log('Tráfego mensal estimado em GB · TURN e SFU compartilhados · UTC',metrics.monthUsage);
+  if(metrics.cloudflare){
+    console.log('Cloudflare Analytics · saída agregada em GB, mês UTC',metrics.cloudflare);
+    console.log('Amostragem do provedor. Não some aos dados do navegador. O volume bruto pode incluir tráfego isento.');
+  }
+  console.log('Estimativas de diagnóstico sujeitas a lacunas. Voz por minuto de canal aberto e rede antes da franquia. Não use para cobrança.');
+  console.log('P95 indica o valor abaixo do qual ficam 95% das medições. As linhas gerais já incluem as individuais.');
+  for (const [heading,items] of [['Docentes',staff],['Salas',classes],['Alertas recebidos',faults],
+      ['Qualidade por participante',metrics.quality],['Sondas por região em ms',metrics.regions],['Etapas das legendas',metrics.pipeline],
+      ['Sinais e alertas',metrics.events],['Estimativas brutas por docente e sala',metrics.costs]]) {
     console.log('\n'+heading+(items.length>25&&!all?' (25 de '+items.length+', use --todos)':''));
     if (items.length) console.table(all?items:items.slice(0,25));
     else console.log('Nenhum registro no período.');
@@ -145,13 +159,15 @@ function print({period,health,billing,staff,classes,faults},all) {
 
 async function main(args) {
   if (args.includes('--ajuda') || args.includes('--help')) return console.log(help);
-  if (args.some(a=>!/^--(dias=([1-9]|[12]\d|30)|consumo|estado|todos|painel)$/.test(a))) throw Error();
+  if (args.some(a=>!/^--(dias=([1-9]|[12]\d|30)|consumo|cloudflare|estado|todos|painel)$/.test(a))) throw Error();
   const limits = readLimits(process.env);
   if (!process.env.DATABASE_URL) throw Error();
   const {neon} = await import('@neondatabase/serverless');
   const client = neon(process.env.DATABASE_URL);
   const data = await report({
     query:(sql,params)=>client.query(sql,params),
+    rates:readRates(process.env), channels:limits?.streams,
+    cloudflare:args.includes('--cloudflare')?process.env:null,
     days:Number(args.find(a=>a.startsWith('--dias='))?.slice(7) || 1),
     usage:args.includes('--consumo'), key:process.env.SONIOX_API_KEY, status:args.includes('--estado')
   });

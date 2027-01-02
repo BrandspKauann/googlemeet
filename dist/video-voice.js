@@ -4,7 +4,7 @@
  'use strict';
  const MAX_SAMPLES = 16000 * 7;
  function listen(track, hooks) {
-  let closed=false,streaming=false,opening=false,ending=false,ws,context,source,processor,sink;
+  let channelNo,closed=false,streaming=false,opening=false,ending=false,ws,context,source,processor,sink;
   let pending=[],pendingSamples=0,openingTimer,heartbeat,finishTimer,attempts=0,retryAt=0;
   let frames=[],length=0,lastSpeech=0,lastInput=Date.now(),lastSend=0;
   const active=()=>!closed&&hooks.valid();
@@ -15,6 +15,7 @@
    frames=[];length=0;
   }
   function disconnect(){
+   if(streaming)window.classDiagnostics?.note('asr_video_end',{channelNo});
    opening=streaming=false;
    clearTimeout(openingTimer);
    if(ws){ws.onclose=ws.onerror=ws.onmessage=ws.onopen=null;ws.close();ws=null;}
@@ -60,7 +61,7 @@
      if(current!==ws||!active()){current.close();return;}
      clearTimeout(openingTimer);
      try{
-      ws.send(JSON.stringify(config));opening=false;streaming=true;
+      ws.send(JSON.stringify(config));opening=false;streaming=true;channelNo=Math.floor(Math.random()*0x100000000);window.classDiagnostics?.note('asr_video_ready',{channelNo});
       hooks.status('live');flush();
       if(ending&&ws)ws.send('');
      }catch{fail();}

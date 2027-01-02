@@ -10,7 +10,7 @@ export async function createGate(){
  }
  // 20 ms frames. Keep 240 ms of onset and enough trailing audio for
  // the relay's 1000 ms endpoint detector. Nothing goes to the call track.
- let pending=[],frame=new Int16Array(320),size=0,remaining=0,hits=0;
+ let pending=[],frame=new Int16Array(320),size=0,remaining=0,hits=0,quietMs=0,voiced=false;
  function push(input,finish=false){
   const output=[];
   function process(){
@@ -18,6 +18,8 @@ export async function createGate(){
    const result=m._fvad_process(vad,ptr,320);
    if(result<0)throw Error('VAD frame');
    hits=result===1?hits+1:0;
+   if(hits>=2){voiced=true;quietMs=0;}
+   else if(voiced&&!hits)quietMs=Math.min(30000,quietMs+20);
    if(hits>=2||(finish&&hits))remaining=60;
    if(remaining){
     output.push(...pending,frame);pending=[];remaining--;
@@ -37,5 +39,5 @@ export async function createGate(){
   for(const chunk of output)for(const v of chunk)samples[pos++]=v/32767;
   return samples;
  }
- return {push,close};
+ return {push,close,get quietMs(){return quietMs;}};
 }

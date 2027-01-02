@@ -3,11 +3,17 @@ import {supportedLanguage} from './languages.mjs';
 // Technical events only. Only the private operator tool can open device labels.
 const allowed=new Set(('join leave mic_on mic_off mic_error asr_start asr_ready asr_error asr_timeout asr_network asr_balance asr_retry asr_unavailable asr_dropped vad_unavailable audio no_audio no_tokens speech missing_translation preview_in preview_pair preview_error displayed displayed_single save_failed saved network_down network_up rtc_failed rtc_connected rtc_restart rtc_relay audio_playing audio_blocked deck_loaded deck_failed deck_limit camera_error camera_busy camera_permission screen_requested screen_waiting screen_received screen_sending screen_declined screen_selected screen_timeout screen_stopped blur_start blur_ready blur_error blur_fallback share_error client_error').split(' '));
 const alerts=new Set(('mic_error mic_ended mic_permission mic_missing mic_busy mic_muted mic_test_quiet mic_test_error no_audio send_stall receive_stall playback_stall audio_loss audio_report audio_blocked rtc_failed rtc_disconnected rtc_signal_error rtc_turn_error stats_error camera_busy camera_permission asr_error asr_timeout asr_network asr_balance asr_unavailable vad_unavailable missing_translation preview_error displayed_single save_failed network_down camera_error share_error screen_timeout blur_error blur_fallback client_error deck_failed deck_limit').split(' '));
-alerts.add('rtc_path_failed');
+for(const code of 'rtc_path_failed rtc_degraded rtc_cpu rtc_video_stall asr_loop_retry asr_write_failed stage_failed sfu_fallback'.split(' '))alerts.add(code);
+for(const code of (
+ 'asr_finalize asr_segment asr_loop_source asr_loop_translation asr_retracted asr_loop_retry asr_late_translation asr_write_failed asr_boundary_timeout asr_quiet asr_loop_rate asr_loop_phrase asr_loop_number asr_loop_temporal asr_loop_noise asr_loop_held asr_stop asr_video_ready asr_video_end '+
+ 'rtc_quality rtc_degraded rtc_recovered rtc_adapt rtc_ice_retry rtc_cpu rtc_cpu_recovered rtc_video_stall rtc_route_change rtc_usage rtc_regions '+
+ 'stage_first stage_translation stage_final stage_crypto stage_local stage_save stage_retry stage_repaired stage_failed stage_preview sfu_ready sfu_usage sfu_fallback sfu_egress'
+).split(' '))allowed.add(code);
 export const diagnosticAlert=code=>alerts.has(code);
 for(const code of [...alerts,...'mic_device mic_resumed mic_test_ok audio_path send_resumed receive_resumed playback_resumed loss_cleared audio_retry'.split(' ')])allowed.add(code);
-const metrics=['inputMs','sentMs','responses','tokens','translations','count','seq','delayMs','http','tx','rx','lost','captureSignal','receivedSignal','playing','intervalMs','elapsedMs','micEnabled','remoteEnabled','relay'];
-export async function writeDiagnostics(query,room,member,b,fail){
+const metrics=['inputMs','sentMs','responses','tokens','translations','count','seq','delayMs','http','tx','rx','lost','captureSignal','receivedSignal','playing','intervalMs','elapsedMs','micEnabled','remoteEnabled','relay',
+ ...'rttMs jitterMs lossPermille sendLossPermille outKbps inKbps availableKbps cameraFps screenFps receivedFps freezes droppedFrames cpuLimited bandwidthLimited roomSize qualityLevel cameraKbps screenKbps cameraHeight screenHeight effectLevel audioLossPermille videoLossPermille audioSendLossPermille videoSendLossPermille audioJitterMs videoJitterMs receivedScreenFps rxBytes probeHkMs probeJpMs probeSgMs probeBrMs probeUsMs probeSuccessMask probeBest probeRounds sfuPath channelNo'.split(' ')];
+export async function writeDiagnostics(query,room,member,b,fail,country){
  if(room.ended_at&&Date.now()-new Date(room.ended_at).getTime()>300000)fail(409,'Aula encerrada.');
  const invalid=()=>fail(400,'Diagnóstico inválido.');
  if(typeof b?.batch!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(b.batch)||!Array.isArray(b.events)||!b.events.length||b.events.length>60)invalid();
@@ -19,6 +25,7 @@ export async function writeDiagnostics(query,room,member,b,fail){
    if(Number.isSafeInteger(e[k])&&e[k]>=0&&e[k]<=10000)clean[k]=e[k];
   }
   for(const k of ['source','target'])if(supportedLanguage(e[k]))clean[k]=e[k];
+  if(e.code==='rtc_regions'&&typeof country==='string'&&/^[A-Z]{2}$/.test(country))clean.country=country;
   if(typeof e.peer==='string'&&/^[a-f0-9]{6}$/.test(e.peer))clean.peer=e.peer;
   if(typeof e.mic==='string'&&/^[a-f0-9]{8}$/.test(e.mic))clean.mic=e.mic;
   if(clean.mic&&e.code==='mic_device'&&typeof e.deviceBox==='string'&&/^[A-Za-z0-9+/]{512}$/.test(e.deviceBox))clean.deviceBox=e.deviceBox;

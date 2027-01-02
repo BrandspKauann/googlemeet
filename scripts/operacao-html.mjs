@@ -66,7 +66,53 @@ const alert=[['Área'],['Alerta','Ocorrência'],['Eventos',null,'num']];
 const metric = (label,value,note) => `<article><small>${label}</small><strong>${value}</strong><p>${note}</p></article>`;
 const panel = (id,label,rows,columns) => `<section id="${id}"><h2>${label} <span>${number(rows.length)}</span></h2>${table(rows,columns)}</section>`;
 
-export function renderDashboard({period,health,billing,staff,classes,faults},{limits=null,demo=false}={}) {
+const metricColumns = {
+  quality:['Sala','Pessoa','Papel','Amostras','RTT ms','RTT p95 ms','Jitter ms','Perda ↓ %','Perda ↑ %','↓ kb/s','↑ kb/s',
+    'Recepção fps','Câmera fps','Tela fps','CPU limitada %','Banda limitada %','TURN %','Saída disponível kb/s','Perda áudio %','Perda vídeo %','SFU %'],
+  regions:['Sala','Pessoa','Papel','Saída','Hong Kong','Japão','Singapura','Brasil','EUA','Menor média'],
+  pipeline:['Sala','Pessoa','Papel','Etapa','Eventos','Média ms','P95 ms'],
+  events:['Sala','Pessoa','Papel','Tipo','Detalhe','Eventos'],
+  costs:['Docente','Sala','Min de canal','TURN GB','SFU GB','Voz USD','Rede USD']
+};
+function operationalPanels(metrics){
+  if(!metrics)return '';
+  const {streams:s,monthUsage:m,cloudflare:cf}=metrics;
+  const block=(key,title)=>panel(key,title,metrics[key]||[],metricColumns[key].map(label=>[label,null,label.endsWith('USD')?'cost':'']));
+  const percent=n=>identified(n)?field(n)+'%':'—';
+  const tag=n=>identified(n)?`<strong class="tag ${n>=80?'warn':'good'}">${n>=100?'Limite atingido':n>=80?'Atenção à capacidade':'Dentro do limite'}</strong>`:'';
+  return `<div class="pair" id="capacidade">
+  <section><h2>Canais de reconhecimento · estimativa</h2><div class="service">
+    <dl><div><dt>Pico no período</dt><dd>${field(s.peak)}</dd></div><div><dt>Vídeos nesse pico</dt><dd>${s.peak?field(s.videos):'—'}</dd></div>
+    <div><dt>Cota utilizada</dt><dd>${percent(s.percent)}</dd></div></dl>
+    <p>${tag(s.percent)} Microfones e vídeos somados. Limite informado de ${field(s.limit)} canais. Encerramentos aproximados em ${field(s.unclosed)} sessões.</p>
+    <p>${s.truncated?'Janela parcial de 50.000 eventos. ':''}Sem confirmação de encerramento, conto até a última atividade mais 45 segundos ou o fim da sala.</p>
+  </div></section>
+  <section><h2>Transferência estimada · ${esc(m.period)} UTC</h2><div class="service">
+    <dl><div><dt>TURN · GB</dt><dd>${esc(m.turn)}</dd></div><div><dt>SFU · GB</dt><dd>${esc(m.sfu)}</dd></div>
+    <div><dt>Franquia usada</dt><dd>${percent(m.percent)}</dd></div></dl>
+    <p>${tag(m.percent)} ${esc(m.gb)} GB de ${field(m.allowance)} GB compartilhados. Excedente estimado em USD ${field(m.excessUSD,money)}.</p>
+    <p>Bytes recebidos nos navegadores desde o início do mês UTC, com até 30 dias de retenção. Pode haver lacunas. A cobrança oficial é a do provedor.</p>
+  </div></section></div>
+  ${cf?`<section><h2>Cloudflare Analytics · ${esc(cf.period)} UTC</h2><div class="service">
+  <strong class="tag ${cf.status==='consultado'?'good':'warn'}">Provedor · ${esc(cf.status)}</strong>
+  <dl><div><dt>TURN · GB</dt><dd>${esc(cf.turn)}</dd></div><div><dt>SFU · GB</dt><dd>${esc(cf.sfu)}</dd></div>
+  <div><dt>Total bruto · GB</dt><dd>${esc(cf.gb)}</dd></div></dl>
+  <p>${tag(cf.percent)} Volume bruto em relação à franquia compartilhada de ${field(m.allowance)} GB · ${percent(cf.percent)}.</p>
+  <p>Saída agregada da chave TURN e do aplicativo SFU configurados. Os dados do provedor podem ser amostrados e incluir tráfego isento. Não some à estimativa dos navegadores. A fatura da conta confirma o valor cobrado.</p>
+  </div></section>`:''}
+  ${block('quality','Qualidade média da conexão')}
+  ${block('regions','País de saída e sondas HTTPS por região (ms)')}
+  <p>Os tempos das sondas ajudam a comparar caminhos de rede. A chamada mede a própria latência. O país de saída pode ser o da VPN.</p>
+  ${block('pipeline','Etapas das legendas')}
+  ${block('events','Sinais de qualidade e falhas')}
+  ${block('costs','Estimativa bruta por professor e aula')}
+  <section><h2>Como ler as medições</h2><div class="service">
+  <p>As linhas gerais já incluem as individuais. RTT mede ida e volta. O P95 é o valor abaixo do qual ficam 95% das medições. CPU, banda e TURN indicam a parcela de amostras nessa condição. As etapas podem se sobrepor.</p>
+  <p>O custo bruto considera o tempo de canal aberto e a rede antes da franquia. Tarifas opcionais em AULA_OPERACAO_HORA_USD e AULA_OPERACAO_GB_USD. Um traço indica falta de dados ou tarifa. As estimativas não são somadas aos valores do provedor.</p>
+  </div></section>`;
+}
+
+export function renderDashboard({period,health,billing,staff,classes,faults,metrics},{limits=null,demo=false}={}) {
   const active=sum(staff,'Ativas');
   const completed=classes.filter(c=>c.Estado==='Encerrada').length;
   const total=sum(faults,'Eventos');
@@ -84,7 +130,7 @@ export function renderDashboard({period,health,billing,staff,classes,faults},{li
 <meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aula Global | Operação privada</title><style>${css}</style></head><body>
 <header><div><b><i aria-hidden="true"></i>Aula<em>Global</em></b><span class="private">${demo?'Demonstração · dados fictícios':'Restrito à operação'}</span></div></header>
-<main><div class="intro"><div><h1>Visão da operação</h1><p>${esc(period)}</p></div><nav aria-label="Seções do painel"><a href="#docentes">Professores</a><a href="#aulas">Aulas</a><a href="#alertas">Falhas</a><a href="#servicos">Serviços</a></nav></div>
+<main><div class="intro"><div><h1>Visão da operação</h1><p>${esc(period)}</p></div><nav aria-label="Seções do painel"><a href="#docentes">Professores</a><a href="#aulas">Aulas</a><a href="#alertas">Falhas</a><a href="#servicos">Serviços</a>${metrics?'<a href="#capacidade">Capacidade</a>':''}</nav></div>
 <div class="cards">
 ${metric('Professores',field(staff.length),field(staff.filter(r=>r.Ativas).length)+' com aulas ativas')}
 ${metric('Aulas em andamento',field(active),field(completed)+' encerradas · '+field(classes.length)+' no período')}
@@ -101,6 +147,7 @@ ${metric('Custo de tradução',cost,'Sessões vinculadas às aulas')}
 ${panel('docentes','Professores cadastrados',staff,teacher)}
 ${panel('aulas','Aulas abertas no período',classes,room)}
 ${panel('alertas','Detalhes das falhas',faults,alert)}
+${operationalPanels(metrics)}
 <footer><p>Atualize os dados gerando outro painel. Horários de São Paulo. Códigos abreviados identificam professores e salas. A contagem de entradas pode incluir a mesma pessoa mais de uma vez.</p>
 <p>Valores em dólares dos canais de áudio finalizados e identificados. Um traço indica dado ausente. Eventos repetidos podem se referir ao mesmo incidente. Os serviços indicados pela configuração ainda dependem da conexão de cada usuário.</p></footer>
 </main></body></html>`;

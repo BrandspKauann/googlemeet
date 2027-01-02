@@ -1,5 +1,6 @@
 import {managedTurnEnabled,relayServers} from './managed-turn.mjs';
 import {syncRoom,snapshot} from './room-sync.mjs';
+import {sfuPolicy,sfuRequest} from './sfu.mjs';
 import {readHistory,writeDiagnostics} from './history.mjs';
 import {sessionToken,setSessionCookie} from './session-cookie.mjs';
 import {manageAccount} from './account.mjs';
@@ -27,7 +28,8 @@ export function createCloudHandler(dbProvider,{configured=true,push=null,asrRela
   try{
    const url=new URL(req.url,'http://localhost'),route=url.searchParams.get('route')||url.pathname.replace(/^\/api\/?/,'');
    if(req.method==='POST'&&req.headers.origin&&!['http://'+req.headers.host,'https://'+req.headers.host].includes(req.headers.origin))fail(403,'Origem não autorizada.');
-   if(route==='config'){send({mode:'cloud',encrypted:true,roomUpdates:!!push,managedTurn:managedTurnEnabled(),databaseConfigured:typeof configured==='function'?configured():configured,localASR:false,remoteASR:sonioxRelay.configured()||asrRelay.configured(),remoteTranslation:sonioxRelay.configured()||translationRelay.configured(),...(sonioxRelay.configured()?{speechProvider:'soniox'}:{})});return}
+   const country=/^[A-Z]{2}$/.test(req.headers['x-vercel-ip-country']||'')?req.headers['x-vercel-ip-country']:undefined;
+   if(route==='config'){send({mode:'cloud',country,sfu:sfuPolicy(),encrypted:true,roomUpdates:!!push,managedTurn:managedTurnEnabled(),databaseConfigured:typeof configured==='function'?configured():configured,localASR:false,remoteASR:sonioxRelay.configured()||asrRelay.configured(),remoteTranslation:sonioxRelay.configured()||translationRelay.configured(),...(sonioxRelay.configured()?{speechProvider:'soniox'}:{})});return}
    if(route==='asr/health'){send(sonioxRelay.configured()?{ready:true,configured:true,model:'Soniox stt-rt-v6',device:'cloud',billingVerified:false}:await asrRelay.health());return}
    if(route==='translation/health'){if(req.method!=='GET')fail(405,'Método não permitido.');send(sonioxRelay.configured()?{ready:true,configured:true,model:'Soniox streaming',billingVerified:false}:await translationRelay.health());return}
    const db=await dbProvider();const query=async(sql,params=[])=> (await db.query(sql,params)).rows;
@@ -99,6 +101,12 @@ export function createCloudHandler(dbProvider,{configured=true,push=null,asrRela
    // A room membership never grants access to operator billing. Reject legacy
    // clients before refreshing their presence or contacting a paid service.
    if(action==='usage')fail(req.method==='GET'?403:405,'Consulta indisponível na sala.');
+   if(action==='sfu'){
+    if(req.method!=='POST')fail(405,'Método não permitido.');
+    accepted();
+    if(room.ended_at||room.end_requested_at||!member.online)fail(409,'Sala indisponível.');
+    send(await sfuRequest({query,room,member,body:await body(req),fail}));return;
+   }
    if(action==='ice'){
     accepted();
     if(req.method!=='POST'||room.ended_at||room.end_requested_at||!managedTurnEnabled())fail(403,'TURN indisponível.');
@@ -110,7 +118,7 @@ export function createCloudHandler(dbProvider,{configured=true,push=null,asrRela
    if(action==='diagnostics'){
     if(req.method!=='POST')fail(405,'Método não permitido.');
     accepted();
-    send(await writeDiagnostics(query,room,member,await body(req),fail));return;
+    send(await writeDiagnostics(query,room,member,await body(req),fail,country));return;
    }
    if(!member.online||Date.now()-new Date(member.last_seen).getTime()>12000)
     await query("UPDATE ag_participants SET last_seen=now(),online=CASE WHEN status='accepted' THEN true ELSE online END WHERE id=$1",[member.id]);

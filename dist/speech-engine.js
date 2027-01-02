@@ -50,14 +50,14 @@
   session={reconnect,isFailed:()=>incident};
   local=await installed();if(active&&valid())open();
  }
- async function stop(){
+ async function stop(options){
   active=false;session=null;clearRetry();
-  if(mode==='soniox'){await window.sonioxASR.stop();return;}
+  if(mode==='soniox'){await window.sonioxASR.stop(options);return;}
   if(mode!=='browser'){generation++;await window.localASR.stop();return}
   if(!native){generation++;return;}
   await new Promise(resolve=>{let done=false;const timer=setTimeout(finish,2000);const ended=native.onend;function finish(){if(done)return;done=true;clearTimeout(timer);resolve()}native.onend=()=>{ended?.();finish()};try{native.stop()}catch{finish()}});generation++;
  }
- function abort(){active=false;generation++;session=null;clearRetry();try{native?.abort()}catch{}native=null;window.sonioxASR?.abort();window.localASR.abort()}
+ function abort(options){active=false;generation++;session=null;clearRetry();try{native?.abort()}catch{}native=null;window.sonioxASR?.abort(options);window.localASR.abort()}
  window.addEventListener?.('online',()=>{if(session?.isFailed())session.reconnect()});
  window.speechEngine={prepare,start,stop,abort,retry:()=>mode==='soniox'?window.dispatchEvent(new Event('aula-recognition-ready')):session?.reconnect()};
 })();

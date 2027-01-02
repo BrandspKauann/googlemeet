@@ -34,21 +34,24 @@ export async function syncRoom(query,id,tokenHash,since,after){
  ), presence AS (
    UPDATE ag_participants p SET last_seen=now(),online=CASE WHEN p.status='accepted' THEN true ELSE p.online END
    FROM me WHERE p.id=me.id AND (p.last_seen<now()-interval '12 seconds' OR (NOT p.online AND p.status='accepted'))
- ), updates AS MATERIALIZED (
-   SELECT seq::text AS seq,type,data,recipient_id FROM ag_events e
-   WHERE room_id=$1 AND seq>$3::bigint ORDER BY e.seq LIMIT 50
+ ), updates AS (
+   -- A large class generates many events for other recipients. Filter first:
+   -- each participant should page through their own events, not the entire mesh.
+   SELECT e.seq,e.type,e.data FROM ag_events e CROSS JOIN me
+   WHERE e.room_id=$1 AND e.seq>$3::bigint
+    AND (e.recipient_id IS NULL OR e.recipient_id=me.id)
+    AND (me.status='accepted' OR e.type IN ('members','ending','ended'))
+   ORDER BY e.seq LIMIT 51
  )
  SELECT r.*,me.id AS viewer,
  (SELECT json_agg(p ORDER BY p.id) FROM (
    SELECT id,name,language,role,status,generation,media,
      ((id=me.id AND status='accepted') OR (online AND last_seen>now()-interval '45 seconds')) connected
-   FROM ag_participants WHERE room_id=$1
+   FROM ag_participants WHERE room_id=$1 AND (me.role='teacher' OR id=me.id OR status='accepted')
  ) p) people,
- (SELECT json_agg(u ORDER BY u.seq::bigint) FROM updates u
-   WHERE (u.recipient_id IS NULL OR u.recipient_id=me.id)
-   AND (me.status='accepted' OR u.type IN ('members','ending','ended'))) changes,
- (SELECT max(seq::bigint)::text FROM updates) next_event,
- (SELECT count(*) FROM updates) event_count,
+ (SELECT json_agg(json_build_object('seq',u.seq::text,'type',u.type,'data',u.data) ORDER BY u.seq)
+  FROM updates u) changes,
+ (SELECT e.seq::text FROM ag_events e WHERE e.room_id=$1 AND e.seq>$3::bigint ORDER BY e.seq DESC LIMIT 1) next_event,
  (SELECT json_agg(t ORDER BY t.seq::bigint) FROM (
    SELECT a.id,a.seq::text seq,a.member_id AS "memberId",p.name,p.language,a.payload,
       a.client_id AS "clientId",a.captured_at AS at
@@ -57,11 +60,14 @@ export async function syncRoom(query,id,tokenHash,since,after){
      (me.role='teacher' OR a.payload->>'audience'='chat' OR
       ((r.lesson_settings->>'captionsAudience') IS DISTINCT FROM 'teacher'
        AND (a.payload->>'audience') IS DISTINCT FROM 'teacher'))
-   ORDER BY a.seq LIMIT 50
+   ORDER BY a.seq LIMIT 51
  ) t) records
  FROM ag_rooms r CROSS JOIN me WHERE r.id=$1`,[id,tokenHash,since,after]);
  if(!row)return null;
- const cursor=row.next_event||since,records=row.records||[];
- return {state:snapshot(row,row.people,row.viewer,cursor),cursor,events:(row.changes||[]).map(({seq,type,data})=>({seq,type,data})),
-  records,more:Number(row.event_count)===50||records.length===50};
+ const events=row.changes||[],records=row.records||[];
+ // With a full page keep the cursor before the undisclosed 51st visible event.
+ // Otherwise skip hidden events through the head of the very same SQL snapshot.
+ const cursor=events.length>50?events[49].seq:row.next_event||since;
+ return {state:snapshot(row,row.people,row.viewer,cursor),cursor,events:events.slice(0,50),
+  records:records.slice(0,50),more:events.length>50||records.length>50};
 }
