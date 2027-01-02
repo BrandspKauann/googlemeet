@@ -10,7 +10,7 @@ function stop(){listening=false;version++;recognition?.abort();el('startVoice').
 async function prepare(){
  const lang=el('language').value;
  if(translator&&translatorLang===lang)return translator;
- if(!window.Translator)throw new Error('Tradução indisponível neste navegador. Abra localhost:4178 no Chrome atualizado, fora do navegador do ChatGPT.');
+ if(!window.Translator)throw new Error('Tradução indisponível neste navegador. Abra esta página diretamente no Google Chrome atualizado, em um computador.');
  status('Preparando tradução. O primeiro uso pode baixar o pacote de idioma…');
  const create=async(sourceLanguage,targetLanguage)=>{
    if(Translator.availability){

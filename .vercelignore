@@ -1,6 +1,6 @@
 data
 .venv
-.openai
+.*/hosting.json
 __pycache__
 *.py
 *.test.mjs

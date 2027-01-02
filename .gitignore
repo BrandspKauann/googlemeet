@@ -6,6 +6,7 @@ __pycache__/
 .env*
 !.env.example
 .vercel/
+/.*/hosting.json
 
 dist/whisper-worker.js
 dist/asr-runtime/
